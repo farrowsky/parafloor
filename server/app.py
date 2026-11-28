@@ -95,8 +95,8 @@ def meta():
 
 
 @app.get('/api/calcmap/{system}')
-def get_calcmap(system: str):
-    return _call(svc.calcmap, system)
+def get_calcmap(system: str, variant: str | None = None):
+    return _call(svc.calcmap, system, variant)
 
 
 @app.get('/api/source/{system}')

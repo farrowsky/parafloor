@@ -242,11 +242,23 @@ def meta() -> dict:
                              for k, v in eng.KNOWN_REPORTING_QUIRKS.items()]}
 
 
-def calcmap(system: str) -> dict:
-    if system not in eng.NOTEBOOKS:
+def calcmap(system: str, variant: str | None = None) -> dict:
+    # the calc map of the solver cell that runs: the published one, or (variant 'user') the copy with the one-line
+    # overrides, so a design with values set by the user shows the lines that computed it
+    if system not in eng.NOTEBOOKS or variant not in (None, 'user'):
         raise ServiceError(404, 'Not Found')
-    e = eng.get_engine(system)
+    e = eng.get_engine(system, variant)
     out = _calcmap.calc_map(system, e.smap)
+    out['variant'] = variant
+    if variant:
+        for sec in out['sections']:
+            if sec['id'] == 'carbon':
+                sec['title'] = 'Embodied carbon take-off (Table 3 factors, or yours under What-if)'
+                extra = [('ec_steel', 'Steel shapes carbon factor'), ('ec_deck', 'Steel deck carbon factor')] \
+                    + ([('ec_studs', 'Stud carbon factor')] if system == 'composite' else [])
+                at = next(i for i, it in enumerate(sec['items']) if it['var'] == 'Conc_ECV')
+                sec['items'][at:at] = [dict(var=v, label=lab, symbol='', unit='kg CO<sub>2</sub>e/kg', member=None, code=[])
+                                       for v, lab in extra]
     out['assignments'] = e.smap.assignments      # every local -> the lines that assign it
     out['lines'] = e.smap.lines                  # lines the cross-check re-evaluates, with their inputs
     return out

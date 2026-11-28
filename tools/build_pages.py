@@ -77,6 +77,7 @@ def main():
     write_json(os.path.join(out, 'api', 'meta.json'), svc.meta())
     for s in eng.NOTEBOOKS:
         write_json(os.path.join(out, 'api', 'calcmap', f'{s}.json'), svc.calcmap(s))
+        write_json(os.path.join(out, 'api', 'calcmap', f'{s}_user.json'), svc.calcmap(s, 'user'))
         write_json(os.path.join(out, 'api', 'source', f'{s}.json'), svc.source(s))
 
     # switch the page to the in-browser engine

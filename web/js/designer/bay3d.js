@@ -607,15 +607,20 @@ export class Bay3D {
       return ` <small>[${mm.studs} studs${per}${short}]</small>`;
     };
     const camTxt = (mm) => mm.camber ? ` <small>c = ${mm.camber}"</small>` : '';
-    const was = (k) => (m.changed?.[k] ? ` <small class="chg">was ${m.changed[k]}</small>` : '');
+    const was = (k) => (m.changed?.[k] ? ` <small class="chg">${m.changed.word || 'was'} ${m.changed[k]}</small>` : '');
     this._label(new THREE.Vector3(Lg * 0.62, top + 0.2, 0), `<span style="color:#FCAE2E">●</span> Girder ${m.girder.name}${was('girder')}${studTxt(m.girder, true)}${camTxt(m.girder)}`, 'girder');
     this._label(new THREE.Vector3(mid, top + 0.2, Lj * 0.5), `<span style="color:#85C1E9">●</span> Infill ${m.infill.name}${was('infill')}${studTxt(m.infill)}${camTxt(m.infill)}`, 'infill');
     this._label(new THREE.Vector3(Lg * 0.18, top + 0.2, Lj * 0.85), `${m.deckLabel || hr + '" deck'} <small>· ${fmt2(hr + m.tc + (m.add || 0))}" slab total${m.changed?.add && m.add > 0 ? ` <span class="chg">(+${fmt2(m.add)}" added topping)</span>` : ''}</small>`, 'deck');
-    // changed members glow in their own colour
-    for (const [k, col] of [['infill', 0x2f7de0], ['girder', 0xe07b10]]) {
-      const on = !!m.changed?.[k];
-      this.mat[k].emissive.setHex(on ? col : 0x000000);
-      this.mat[k].emissiveIntensity = on ? 0.6 : 1;
+    // what changed: changed members glow amber, and while anything changed the unchanged members are dimmed
+    const anyChange = !!(m.changed && (m.changed.infill || m.changed.girder || m.changed.add));
+    for (const k of ['infill', 'girder']) {
+      const on = !!m.changed?.[k], mat = this.mat[k];
+      mat.emissive.setHex(on ? 0xffb020 : 0x000000);
+      mat.emissiveIntensity = on ? 0.55 : 1;
+      mat.transparent = anyChange && !on;
+      mat.opacity = anyChange && !on ? 0.35 : 1;
+      mat.depthWrite = !(anyChange && !on);
+      mat.needsUpdate = true;
     }
 
     // shadows follow the vibration: displaced shadow-casters render their shadow with the displaced depth material

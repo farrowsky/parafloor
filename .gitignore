@@ -34,3 +34,7 @@ Thumbs.db
 desktop.ini
 *.swp
 *~
+
+# Tutorial video tooling: downloaded model files and rendered output (rebuilt by tools/video)
+tools/video/models/
+tools/video/out/

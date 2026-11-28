@@ -211,7 +211,10 @@ const SYM = {
   Girder_Span: ['L', 'g'], Infill_Span: ['L', 'j'], Deck_Type: ['h', 'r'], hr: ['h', 'r'], tc: ['t', 'c'],
   conc_density: ['w', 'c'], f_prime_c: ['f′', 'c'], Es: ['E', 's'], Fy: ['F', 'y'], Fu: ['F', 'u'], Ec: ['E', 'c'],
   LL: ['LL', ''], SDL: ['SDL', ''], DL: ['DL', ''], live_load_vibrations: ['LL', 'vib'], dead_load: ['DL', 'vib'],
-  tolerance_limit: ['a', 'lim'], DR: ['β', ''], damping_ratio: ['β', ''], percent_comp: ['PCC', ''],
+  tolerance_limit: ['a', 'lim'], DR: ['β', 'table'], damping_ratio: ['β', ''], percent_comp: ['PCC', ''],
+  // the user's one-line overrides (the 'user' copy of the solver cell)
+  damping_override: ['β', 'you'], ec_steel: ['ECF', 's'], ec_deck: ['ECF', 'd'], ec_studs: ['ECF', 'st'], ec_conc_override: ['ECF', 'c,you'],
+  num_infill_override: ['N', 'inf,you'], slab_total_override: ['h', 'tot,you'], deck_gage_override: ['ga', 'you'],
   NumInfill: ['N', 'inf'], NumInfill_unrounded: ['N', 'inf,0'], infill_spacing: ['s', ''], infill_spacing_rounded: ['s', 'table'],
   max_starting_infill_spacing: ['s', 'max'], Conc_Type: ['conc', ''], Building_Use: ['use', ''], Clear_Spans: ['n', 'spans'],
   Additional_Topping: ['Δt', 'c'], Additional_Topping_Load: ['w', 'Δt'], Conc_Load: ['w', 'super'],
@@ -311,7 +314,7 @@ const U = {
   girder_sw: 'plf', Ig: 'in⁴', wg: 'plf', fg: 'Hz', Dg: 'in⁴/ft', Bg: 'ft', floor_length: 'ft', floor_length_check: 'ft', Wg: 'lb',
   fn: 'Hz', W: 'lb', peak_acceleration: '%g', bay_area: 'ft²', steel_w_infill: 'lb', steel_w_girder: 'lb', steel_w: 'lb',
   steel_deck_w: 'lb', per_stud_w: 'lb', studs_w_infill: 'lb', studs_w_girder: 'lb', studs_w: 'lb', conc_w: 'lb',
-  Conc_ECV: 'kg CO₂e/kg', EC: 'kg CO₂e', EC_scaled: 'kg CO₂e/ft²', LB_TO_KG: 'kg/lb',
+  Conc_ECV: 'kg CO₂e/kg', ec_steel: 'kg CO₂e/kg', ec_deck: 'kg CO₂e/kg', ec_studs: 'kg CO₂e/kg', ec_conc_override: 'kg CO₂e/kg', slab_total_override: 'in', EC: 'kg CO₂e', EC_scaled: 'kg CO₂e/ft²', LB_TO_KG: 'kg/lb',
 };
 
 export function unitOf(name) {

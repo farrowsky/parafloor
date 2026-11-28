@@ -27,7 +27,7 @@ const LIMIT_PA = 0.5;
 // Plain-language glossary for the 3D view: every toolbar control, slider and readout (opened from "?" on the toolbar)
 const GLOSSARY = [
   ['Overlay: colours on the slab', [
-    ['None', 'No colour: the slab is see-through so the steel, deck and studs read first.'],
+    ['None', 'No colour on the slab. With X-ray on (the default) the slab is see-through, so the steel, deck and studs read first.'],
     ['Mode shape', 'How the floor bends in its first mode, from the solver\'s DG 11 beam and girder deflections: φ = (Δ<sub>g</sub> sin(πx/L<sub>g</sub>) + Δ<sub>j</sub> sin(πz/L<sub>j</sub>)) / (Δ<sub>j</sub> + Δ<sub>g</sub>). It is 1 at mid-bay, where DG 11 checks the floor.'],
     ['Peak accel.', 'The solver\'s peak acceleration a<sub>p</sub> spread over the bay by the mode shape (a<sub>p</sub> × φ), with the 0.5 %g tolerance drawn as a contour. DG 11 reports one value at mid-bay; the spread is an illustration of where the floor moves most.'],
     ['Deflection', 'The DG 11 static deflection Δ<sub>j</sub> + Δ<sub>g</sub> under the vibration load, shaped by the mode.'],
@@ -36,7 +36,8 @@ const GLOSSARY = [
     ['Still', 'No animation.'],
     ['Vibrate', 'The floor moving at its frequency f<sub>n</sub>, slowed by Speed and exaggerated by Deflection ×.'],
     ['Walk test', 'A walker crosses the bay, steps off and waits. The readout follows DG 11: the response at the walker builds up and decays as 1 − e<sup>−t/τ</sup>, with τ = 1/(2πβf<sub>n</sub>); its steady value at mid-bay is the solver\'s a<sub>p</sub>. A visual effect, not a time-history analysis.'],
-    ['Stomp', 'Click the floor: a ripple, and the readout shows a<sub>p</sub> × φ at that point.'],
+    ['Stomp', 'Click the floor: a ripple, and the readout shows the point (x, z in ft), the mode shape φ there and a<sub>p</sub> × φ.'],
+    ['Results ◂', 'On narrower windows the results sit in a drawer; this opens and closes it.'],
   ]],
   ['View', [
     ['3D, Plan', 'An angled view, and the bay from above with its dimensions.'],
@@ -68,12 +69,21 @@ const GLOSSARY = [
   ['Design states (under the 3D view)', [
     ['Initial → Best', 'Initial is sized for strength and deflection only. Each mitigation path starts from it and is tried on its own; Best is the lowest-carbon one that meets the limit. ⇄ or B swaps Initial and Best; ← and → step through the states.'],
     ['Steps', 'Upsize infills, Upsize girders and Add topping go one step at a time. The slider (or [ and ]) previews the members and topping at each step; the solver keeps studs, camber and vibration values only for the last one.'],
-    ['Highlights', 'Members that differ from the initial design glow and their labels say what they replaced; added topping is tinted.'],
+    ['Highlights', 'Members that differ from the reference design (Initial; in Custom design, your design) are highlighted and the unchanged ones dimmed; labels say what they replaced ("was", or "yours" in Custom design); added topping is tinted.'],
+    ['Preview tag', 'Shown on the 3D view while you look at an intermediate step: members and topping only, with that step\'s a<sub>p</sub>, f<sub>n</sub> and carbon.'],
+    ['What-if chip', 'Shown in the strip while damping or carbon factors set by you are in use; Reset returns to the paper\'s values.'],
   ]],
 ];   // the residential tolerance limit the published dataset was run with
 const DEFAULTS = { system: 'composite', mode: 'optimize', g: 30, i: 30, ninf: null, slab: null, gage: null, conc: 0, deck: 3, pcc: 50, use: 3, clear: 3, fl: 200, fw: 200, is: null, gs: null, ci: null, cg: null, si: null, sg: null, dmp: null, es: null, ed: null, est: null, ecc: null, view: 'best' };
 // what-if inputs: state key -> request field (either mode; null = the paper's value)
 const WHATIF = { dmp: 'damping', es: 'ec_steel', ed: 'ec_deck', est: 'ec_studs', ecc: 'ec_conc' };
+// allowed range and step of each what-if input (the server accepts the same ranges)
+const WI_RANGE = { dmp: [0.5, 10, 1], es: [0, 10, 2], ed: [0, 10, 2], est: [0, 10, 2], ecc: [0, 2, 3] };   // [min, max, decimals]
+function clampWI(k, v) {
+  if (!Number.isFinite(v)) return null;
+  const [lo, hi, dec] = WI_RANGE[k];
+  return +Math.min(hi, Math.max(lo, v)).toFixed(dec);
+}
 // the published values (solver cell: occupancy table damping, Table 3 factors on the EC line and Conc_ECV)
 const EC_PUB = { es: 1.22, ed: 2.32, est: 1.27, ecc: [0.133, 0.307] };
 // member-check overrides: state key -> request field (composite member check only; null = the solver's value)
@@ -314,14 +324,12 @@ export function createDesigner(root, ctx) {
       };
     }
     $('#ovrReset', R).onclick = () => set({ ci: null, cg: null, si: null, sg: null });
-    const WI_RANGE = { dmp: [0.5, 10, 0.1], es: [0, 10, 0.01], ed: [0, 10, 0.01], est: [0, 10, 0.01], ecc: [0, 2, 0.001] };
     for (const k of Object.keys(WHATIF)) {
       $(`#${k}N`, R).onchange = (e) => {
         const raw = e.target.value.trim();
         const v = +raw;
         if (raw === '' || !Number.isFinite(v)) return set({ [k]: null });
-        const [lo, hi, q] = WI_RANGE[k];
-        set({ [k]: Math.min(hi, Math.max(lo, Math.round(v / q) * q)) });
+        set({ [k]: clampWI(k, v) });
       };
     }
     $('#wiReset', R).onclick = () => set({ dmp: null, es: null, ed: null, est: null, ecc: null });
@@ -395,6 +403,8 @@ export function createDesigner(root, ctx) {
     if (S.g < 10 || S.g > 50 || S.i < 10 || S.i > 50) warn.push('Spans outside 10–50 ft are outside the paper\'s design space.');
     if (S.system === 'composite' && ![25, 50, 75].includes(S.pcc)) warn.push(`${S.pcc} % composite was not studied in the paper${S.pcc > 75 ? ' (above ~80 % the studs often cannot reach it).' : '.'}`);
     if (S.use !== 3) warn.push('The paper studied residential floors only.');
+    if (S.clear !== 3) warn.push('The paper used deck continuous over 3 construction spans.');
+    if (S.fl !== 200 || S.fw !== 200) warn.push('The paper used a 200 × 200 ft floor plate.');
     $('#inWarn', R).innerHTML = warn.length ? `<div class="warn-box"><b>Outside the study</b> — ${warn.join(' ')}</div>` : '';
   }
 
@@ -473,8 +483,7 @@ export function createDesigner(root, ctx) {
     S.ninf = q.has('n') && +q.get('n') >= 1 ? Math.min(14, Math.round(+q.get('n'))) : null;
     S.slab = q.has('sl') && +q.get('sl') > 0 ? +q.get('sl') : null;
     S.gage = [22, 20, 19, 18, 16].includes(+q.get('ga')) ? +q.get('ga') : null;
-    for (const k of Object.keys(WHATIF)) S[k] = q.has(k) && q.get(k) !== '' && Number.isFinite(+q.get(k)) && +q.get(k) >= 0 ? +q.get(k) : null;
-    if (S.dmp !== null && (S.dmp < 0.5 || S.dmp > 10)) S.dmp = null;
+    for (const k of Object.keys(WHATIF)) S[k] = q.has(k) && q.get(k) !== '' ? clampWI(k, +q.get(k)) : null;
     for (const k of Object.keys(MEMBER_OVR)) S[k] = q.has(k) && q.get(k) !== '' && Number.isFinite(+q.get(k)) && +q.get(k) >= 0 ? +q.get(k) : null;
   }
 
@@ -536,6 +545,18 @@ export function createDesigner(root, ctx) {
     return b;
   }
 
+  // calc maps, one per solver copy: the published cell, or the 'user' copy that ran a design with values set by you
+  const ciKey = (sys, variant) => `${sys}|${variant || ''}`;
+  const ciOf = (res) => (res ? calcInfo[ciKey(res.system, res.variant ? 'user' : null)] : undefined);
+  async function loadCi(sys, variant) {
+    const k = ciKey(sys, variant);
+    if (calcInfo[k]) return;
+    const cm = await api.calcmap(sys, variant);
+    const linesByNo = {}, linesByVar = {};
+    for (const l of cm.lines) { linesByNo[l.line] = l; (linesByVar[l.var] ||= []).push(l); }
+    calcInfo[k] = { ...cm, linesByNo, linesByVar };
+  }
+
   async function run(force = false) {
     if (S.mode === 'check' && (!S.is || !S.gs)) {
       if (result?.ok) { const st = result.states.best?._applies ? result.states.best : result.states.initial; if (st?._applies) { S.is = S.is || st['Infill Sizes']; S.gs = S.gs || st['Girder Sizes']; syncInputs(); } }
@@ -545,11 +566,13 @@ export function createDesigner(root, ctx) {
     running = true; pending = false;
     const my = ++reqId;
     const t0 = performance.now();
+    let failed = null;
     $('#runBtn', root).disabled = true;
     $('#runBtn', root).innerHTML = '<span class="spinner"></span> Solving…';
     if (result) {
       root.querySelector('.designer').classList.add('is-stale');
-      if (!$('#staleB', root)) $('#dOut', root).insertAdjacentHTML('afterbegin', '<div class="stale-badge" id="staleB"><span class="spinner"></span>Recomputing — values below are for the previous inputs</div>');
+      $('#staleB', root)?.remove();
+      $('#dOut', root).insertAdjacentHTML('afterbegin', '<div class="stale-badge" id="staleB"><span class="spinner"></span>Recomputing — values below are for the previous inputs</div>');
     }
     const loadingPy = pyReadyAt === null;
     $('#vpOverlay', root).innerHTML = `<div class="solving"><span class="spinner"></span><div><div class="s-txt">${loadingPy ? 'Loading Python in your browser (first run only)…' : `Running the paper's ${S.system === 'composite' ? 'composite' : 'non-composite'} solver…`}</div><div class="s-sub tiny"></div></div></div>`;
@@ -564,16 +587,16 @@ export function createDesigner(root, ctx) {
       if (pending && sb) sb.lastChild.textContent = 'Recomputing — your latest change runs as soon as this one finishes';
     }, 1000);
     try {
-      const sys = S.system;
-      if (!calcInfo[sys]) {
-        const cm = await api.calcmap(sys);
-        const linesByNo = {}, linesByVar = {};
-        for (const l of cm.lines) { linesByNo[l.line] = l; (linesByVar[l.var] ||= []).push(l); }
-        calcInfo[sys] = { ...cm, linesByNo, linesByVar };
-      }
       const res = await api.design(request());
       if (my !== reqId) return;
+      await loadCi(res.system || S.system, res.variant ? 'user' : null);
+      if (my !== reqId) return;
       res._clientMs = performance.now() - t0;
+      // the solver ran but no infill/girder pair passed (e.g. studs cannot reach a high composite level): no design
+      if (res.ok && !Object.keys(res.captured || {}).length) {
+        res.ok = false;
+        res.error = 'No infill and girder pair passes every strength, deflection and stud check for these inputs.';
+      }
       result = res;
       stepView = null;
       if (res.ok) {
@@ -588,8 +611,9 @@ export function createDesigner(root, ctx) {
       $('#runStat', root).textContent = res.ok ? `Done in ${fmt(wall, 1)} s${fromCache ? ' · cached' : loadingPy ? ' · first run, includes loading Python' : ''}` : 'No design';
       $('#runStat', root).title = solve === undefined ? '' : fromCache ? `Already solved, so it came from the cache (the solve took ${fmt(solve, 1)} s)` : `Solver ${fmt(solve, 1)} s of the ${fmt(wall, 1)} s wait`;
     } catch (e) {
+      failed = e;
       if (e.status === 503) toast('The solver is busy with other designs — retrying in a moment…', 'err');
-      else toast(`Solver request failed: ${e.message}`, 'err');
+      else toast(`The solver could not run these inputs: ${e.message}`, 'err');
       if (e.status === 503) setTimeout(() => run(), 2500);
     } finally {
       clearInterval(tick);
@@ -597,8 +621,15 @@ export function createDesigner(root, ctx) {
       $('#runBtn', root).disabled = false;
       $('#runBtn', root).textContent = "Run the paper's solver";
       $('#vpOverlay', root).innerHTML = '';
-      root.querySelector('.designer').classList.remove('is-stale');
-      $('#staleB', root)?.remove();
+      if (failed && failed.status !== 503 && result) {
+        // keep the previous result, marked as not matching the inputs
+        const sb = $('#staleB', root);
+        if (sb) { sb.classList.add('failed'); sb.textContent = `Could not run these inputs (${failed.message}). The values below are for the previous inputs.`; }
+        $('#runStat', root).textContent = 'Failed';
+      } else {
+        root.querySelector('.designer').classList.remove('is-stale');
+        $('#staleB', root)?.remove();
+      }
       if (pending) run();
     }
   }
@@ -713,13 +744,17 @@ export function createDesigner(root, ctx) {
   function renderAll() {
     syncInputs();
     renderResults();
+    const k = sel();
+    if (stepView && stepView.key !== k) stepView = null;
+    if (result?.ok && k && shapes) setBayModel(k);
+    else if (floorBeforePreview) {          // a preview ended without a model to show: put the overlay and motion back
+      bay.setFloorMode(floorBeforePreview.floor); bay.setMotion(floorBeforePreview.motion); floorBeforePreview = null;
+      $('#vpPrev', root).hidden = true;
+    }
     renderTools();
     renderHud();
     renderStates();
     renderAnalysis();
-    const k = sel();
-    if (stepView && stepView.key !== k) stepView = null;
-    if (result?.ok && k && shapes) setBayModel(k);
     // no design: say that the model on screen belongs to earlier inputs
     const noDesign = !!result && !result.ok;
     vp.classList.toggle('no-design', noDesign);
@@ -741,7 +776,7 @@ export function createDesigner(root, ctx) {
     const r = modelFor(res, ref);
     if (!r) return null;
     return { infill: r.infill.name !== m.infill.name ? r.infill.name : null, girder: r.girder.name !== m.girder.name ? r.girder.name : null,
-      add: (m.add || 0) > (r.add || 0) + 1e-9 };
+      add: (m.add || 0) > (r.add || 0) + 1e-9, word: ref === 'check' ? 'yours' : 'was' };
   }
   function previewModel(res, k, i) {
     const row = pathOf(k)[i - 1], base = modelFor(res, k);
@@ -768,7 +803,7 @@ export function createDesigner(root, ctx) {
     shownBay = { g: result.request.girder_span, i: result.request.infill_span };
     const tag = $('#vpPrev', root);
     tag.hidden = !step;
-    if (step) tag.innerHTML = `<b>Preview · ${esc(STATE_SHORT[k])}, step ${step} of ${n}</b><span>Members and topping only: the solver keeps studs, camber and the vibration values for the path's final design.</span>`;
+    if (step) tag.innerHTML = `<b>Preview · ${esc(STATE_SHORT[k])}, step ${step} of ${n}</b><span>Members and topping only. a<sub>p</sub>, f<sub>n</sub> and carbon are this step's own; the solver keeps studs, camber and its full DG 11 calculation only for the path's last step.</span>`;
   }
   function setStep(i) {
     const k = sel(), n = pathOf(k).length;
@@ -780,11 +815,13 @@ export function createDesigner(root, ctx) {
   }
 
   // the verdict pill: vibration alone can pass while a strength or deflection check fails (Custom design)
-  function verdictPill(pass, structural) {
+  function verdictPill(pass, structural, fn) {
     if (!pass) return '<span class="pill fail">✗ exceeds limit</span>';
     if (structural === false) return '<span class="pill fail" title="Meets 0.5 %g, but at least one strength or deflection check fails">✗ fails strength</span>';
+    if (Number.isFinite(fn) && fn < 3) return '<span class="pill warn" title="Meets 0.5 %g, but f_n is below the 3 Hz lower limit DG 11 sets for walking">⚠ meets 0.5 %g · f<sub>n</sub> &lt; 3 Hz</span>';
     return '<span class="pill pass">✓ meets 0.5 %g</span>';
   }
+  const noteOf = (res) => res.variant ? res.variant.note.replace(/^Set by the user instead of by the solver: /, '').replace(/\. Uses a copy[\s\S]*$/, '') : '';
 
   function renderResults() {
     const out = $('#dOut', root);
@@ -809,18 +846,21 @@ export function createDesigner(root, ctx) {
     const method = res.condition_class;
     const methodTxt = METHOD_LABELS[method] || res.method;
     const steelPsf = v.steel_w / v.bay_area;
-    const structural = calcInfo[res.system] ? C.structuralPass(calcInfo[res.system], v) : null;
+    const structural = ciOf(res) ? C.structuralPass(ciOf(res), v) : null;
 
-    let html = `<div class="verdict fade-in">
-      <div class="v-top"><div><div class="tiny muted">${res.system === 'composite' ? 'Composite' : 'Non-composite'} · ${S.mode === 'check' ? 'your design' : 'optimized by the paper\'s solver'}</div>
+    const story = key !== 'check' ? C.pathStory(res, key) : '';
+    const notes = [
+      res.variant ? `<details class="note-chip set"><summary><b>Set by you:</b> ${esc(noteOf(res))}</summary><div>These values run through a copy of the published solver with one-line overrides; everything else is the published solver, and with them blank the copy gives the same results.${res.variant.member && Object.keys(res.variant.member).length ? ' Your camber and studs apply to your members only; the optimizer’s states use the solver’s own values.' : ''}</div></details>` : '',
+      ...C.cautions(res, summ.fn).map(c => `<details class="note-chip caution"><summary>⚠ ${c.short}</summary><div>${c.html}</div></details>`),
+      story ? `<details class="note-chip story" ${store.get('storyOpen', true) ? 'open' : ''}><summary>How the solver got here</summary><div>${story}</div></details>` : '',
+    ].filter(Boolean).join('');
+    let html = `<div class="verdict fade-in" id="sec-result">
+      <div class="v-top"><div><div class="tiny muted">${res.system === 'composite' ? 'Composite' : 'Non-composite'} · ${S.mode === 'check' ? 'your design' : res.variant ? 'optimized by the paper\'s solver, with values you set' : 'optimized by the paper\'s solver'}</div>
       <h3>${esc(STATE_SHORT[key])}${key === 'best' ? ' <span class="star">★</span>' : ''}</h3></div>
-      ${verdictPill(pass, structural)}</div>
-      ${res.variant ? `<div class="warn-box" style="margin-top:8px"><b>Set by you</b> — ${esc(res.variant.note)}${res.variant.member && Object.keys(res.variant.member).length ? ' Your camber and studs apply to your members only; the optimizer’s states use the solver’s own values.' : ''}</div>` : ''}
-      ${C.cautions(res, summ.fn).map(c => `<div class="caution-box">${c.html}</div>`).join('')}
-      ${key !== 'check' && C.pathStory(res, key) ? `<div class="path-story"><span class="ps-h">How the solver got here</span>${C.pathStory(res, key)}</div>` : ''}
-      ${S.mode === 'optimize' ? `<div class="small" style="margin-top:6px;color:var(--text2)">Lowest-carbon fix chosen by the solver: <b style="color:${METHOD_COLORS[method]}">${esc(methodTxt)}</b></div>` : ''}
+      ${verdictPill(pass, structural, summ.fn)}</div>
+      ${S.mode === 'optimize' ? `<div class="small" style="margin-top:4px;color:var(--text2)">Lowest-carbon fix chosen by the solver: <b style="color:${METHOD_COLORS[method]}">${esc(methodTxt)}</b></div>` : ''}
       ${S.mode === 'check' && key === 'check' ? (() => {
-        const f = calcInfo[res.system] ? C.failingChecks(calcInfo[res.system], v) : { structural: [], filters: [] };
+        const f = ciOf(res) ? C.failingChecks(ciOf(res), v) : { structural: [], filters: [] };
         return `<div class="small" style="margin-top:6px">Strength and deflection: ${structural ? '<span class="pill pass">all pass</span>' : `<span class="pill fail">${f.structural.length} fail</span> <span style="color:var(--text2)">${esc(f.structural.join(' · '))}</span>`}</div>` +
           (f.filters.length ? `<div class="tiny muted" style="margin-top:4px">${structural ? 'Strength is fine, but this' : 'Separately, this'} pair does not meet ${f.filters.length === 1 ? 'this optimizer selection rule' : 'these optimizer selection rules'} (not strength checks), so Optimize would not pick it: ${f.filters.map(x => `“${esc(x.toLowerCase())}”`).join('; ')}.</div>` : '');
       })() : ''}
@@ -831,11 +871,12 @@ export function createDesigner(root, ctx) {
         <div class="kpi"><div class="k-l">Peak acceleration</div><div class="k-v">${fmtFixed(summ.pa, 3)}<span class="k-u">%g</span></div><div class="k-s">${fmtFixed(summ.pa / limit, 2)} × limit</div></div>
         <div class="kpi"><div class="k-l">Floor frequency</div><div class="k-v">${fmtFixed(summ.fn, 2)}<span class="k-u">Hz</span></div><div class="k-s">f<sub>j</sub> ${fmtFixed(v.fj, 2)} · f<sub>g</sub> ${fmtFixed(v.fg, 2)}</div></div>
         <div class="kpi"><div class="k-l">Embodied carbon</div><div class="k-v">${fmtFixed(ec.v, 2)}<span class="k-u">${ec.u}</span></div><div class="k-s">${dEc === null ? ecBay(v.EC) + ' per bay' : `${dEc >= 0 ? '+' : ''}${fmtFixed(dEc, 1)} % carbon vs ${key === 'check' ? "optimizer's initial" : 'initial'}`}</div></div>
-        <div class="kpi"><div class="k-l">Steel</div><div class="k-v">${fmtFixed(getUnits() === 'si' ? steelPsf * 4.8824 : steelPsf, getUnits() === 'si' ? 1 : 2)}<span class="k-u">${getUnits() === 'si' ? 'kg/m²' : 'psf'}</span></div><div class="k-s">${v.NumInfill} interior infills @ ${len.ft(v.infill_spacing, 2)}</div></div>
-      </div></div>`;
+        <div class="kpi"><div class="k-l">Steel</div><div class="k-v">${fmtFixed(getUnits() === 'si' ? steelPsf * 4.8824 : steelPsf, getUnits() === 'si' ? 1 : 2)}<span class="k-u">${getUnits() === 'si' ? 'kg/m²' : 'psf'}</span></div><div class="k-s">${v.NumInfill} interior infill${v.NumInfill === 1 ? '' : 's'} @ ${len.ft(v.infill_spacing, 2)}</div></div>
+      </div>
+      ${notes ? `<div class="v-notes">${notes}</div>` : ''}</div>`;
 
     // design states
-    html += `<div class="card" style="margin-top:12px"><div class="card-h">Design states <span class="sub">click to view</span></div><div class="card-b" style="padding-top:8px"><div class="states">`;
+    html += `<div class="card" style="margin-top:12px" id="sec-states"><div class="card-h">Design states <span class="sub">click to view</span></div><div class="card-b" style="padding-top:8px"><div class="states">`;
     const keys = S.mode === 'check' ? ['check', ...STATE_KEYS] : STATE_KEYS;
     for (const k of keys) {
       const ss = stateSummary(res, k);
@@ -854,15 +895,15 @@ export function createDesigner(root, ctx) {
     html += '<div id="cmpCard"></div>';
 
     // mitigation trade-off chart (interactive; drawn after the panel is in the page)
-    html += `<div class="card" style="margin-top:12px"><div class="card-h">Mitigation trade-off <span class="sub">hover · click a state</span>
+    html += `<div class="card" style="margin-top:12px" id="sec-trade"><div class="card-h">Mitigation trade-off <span class="sub">hover · click a state</span>
       <button class="icon-btn sm" id="toBig" title="Open a large, interactive view" aria-label="Enlarge the chart"><svg viewBox="0 0 24 24" width="15" height="15"><path fill="currentColor" d="M4 4h6v2H7.4l4 4L10 11.4l-4-4V10H4V4Zm16 0v6h-2V7.4l-4 4L12.6 10l4-4H14V4h6ZM4 20v-6h2v2.6l4-4 1.4 1.4-4 4H10v2H4Zm16 0h-6v-2h2.6l-4-4 1.4-1.4 4 4V14h2v6Z"/></svg></button></div>
       <div class="card-b"><div class="chart-box" id="toChart"></div></div></div>`;
     html += '<div id="sweepCard"></div>';
 
     // carbon split
-    if (calcInfo[res.system]) {
-      const sp = C.carbonSplit(cap, calcInfo[res.system]);
-      html += `<div class="card" style="margin-top:12px"><div class="card-h">Where the carbon is <span class="sub">${ecBay(v.EC)} per bay</span></div><div class="card-b">
+    if (ciOf(res)) {
+      const sp = C.carbonSplit(cap, ciOf(res));
+      html += `<div class="card" style="margin-top:12px" id="sec-carbon"><div class="card-h">Where the carbon is <span class="sub">${ecBay(v.EC)} per bay</span></div><div class="card-b">
         <div class="chart-box">${stackedBar(sp.parts.map(p => ({ label: p.label, value: p.kg, color: p.color })))}</div>
         <div class="legend">${sp.parts.map(p => `<span><i style="background:${p.color}"></i>${p.label} ${fmt(100 * p.kg / sp.sum, 1)}%</span>`).join('')}</div>
         <div class="tiny muted" style="margin-top:6px">${sp.ok ? '<span class="ok-ic">✓</span> parts sum to the solver\'s EC' : '<span class="bad-ic">✗</span> parts do not sum to EC'} · factors from the solver's EC line</div></div></div>`;
@@ -875,11 +916,11 @@ export function createDesigner(root, ctx) {
       return `<tr><td>${lab}</td><td><b class="mono">${esc(mm.name)}</b><div class="tiny muted">d ${d.d}" · b<sub>f</sub> ${d.bf}" · t<sub>f</sub> ${d.tf}" · t<sub>w</sub> ${d.tw}" · ${d.W} lb/ft</div>
         ${res.system === 'composite' ? `<div class="tiny">${fmt(mm.studs, 0)} studs (¾" × ${m.hr + 1.5}")${mm.perRib > 1 ? (lab === 'Girders' ? `, up to ${mm.perRib} side by side` : `, up to ${mm.perRib} per rib`) : ''}${mm.camber ? ` · camber ${mm.camber}"` : ' · no camber'}</div>` : ''}</td></tr>`;
     };
-    html += `<div class="card" style="margin-top:12px"><div class="card-h">Members and slab</div><div class="card-b"><table class="member-table">
+    html += `<div class="card" style="margin-top:12px" id="sec-members"><div class="card-h">Members and slab</div><div class="card-b"><table class="member-table">
       ${memRow('Infill beams', m.infill)}${memRow('Girders', m.girder)}
       <tr><td>Deck</td><td>${esc(v.selected_deck || '')}<div class="tiny muted">deck ${fmt(v.selected_deck_SW, 2)} psf · slab ${fmt(v.Final_Slab_SW, 1)} psf</div></td></tr>
       <tr><td>Slab</td><td><b>${fmt(v.Deck_Type + v.selected_deck_topping_thickness + (v.Additional_Topping || 0), 2)}" total</b> = ${v.Deck_Type}" ribs + ${fmt(v.selected_deck_topping_thickness, 2)}" above${v.Additional_Topping ? ` + ${v.Additional_Topping}" added topping` : ''} · ${v.Conc_Type === 'LW' ? 'lightweight' : 'normal-weight'}</td></tr>
-      <tr><td>Framing</td><td>${v.NumInfill} interior infills at ${fmt(v.infill_spacing, 3)} ft</td></tr></table></div></div>`;
+      <tr><td>Framing</td><td>${v.NumInfill} interior infill${v.NumInfill === 1 ? '' : 's'} at ${fmt(v.infill_spacing, 3)} ft</td></tr></table></div></div>`;
 
     // validation summary
     html += validationCard(res, key);
@@ -893,18 +934,20 @@ export function createDesigner(root, ctx) {
       <button class="btn btn-sm" id="engBtn" data-goto-tab="valid" title="Validation, every engine variable explained, and the solver source">Engine details</button>
       <button class="btn btn-sm" id="pinBtn" title="Keep this design to compare with others (up to 4)">Pin to compare</button>
       <button class="btn btn-sm" id="shareBtn" title="Copy a link to this design">Copy link</button>
-      <button class="btn btn-ghost btn-sm" id="jsonBtn" title="Every captured value as JSON">JSON</button></div>`;
+      <button class="btn btn-ghost btn-sm" id="jsonBtn" title="Every captured value as JSON">JSON</button>
+      <nav class="out-toc" aria-label="Jump to">${[['sec-result', 'Result'], ['sec-states', 'States'], ['cmpCard', 'Compare'], ['sec-trade', 'Trade-off'], ['sweepCard', 'Sweep'], ['sec-carbon', 'Carbon'], ['sec-members', 'Members'], ['sec-valid', 'Checks'], ['sec-calcs', 'Calcs']].map(([id, t]) => `<a href="#" data-jump="${id}">${t}</a>`).join('')}</nav></div>`;
     html += `<div class="tiny muted" style="margin-top:12px">Engine: <code>${esc(res.engine.notebook)}</code> solver cell, SHA-256 ${esc(res.engine.solver_cell_sha256.slice(0, 12))}… · Python ${esc(res.engine.python)}, numpy ${esc(res.engine.numpy)}, pandas ${esc(res.engine.pandas)}</div>`;
 
-    const calcCard = calcInfo[res.system] ? `<div class="card calc-card"><div class="card-h">Calculations <span class="sub">${esc(STATE_SHORT[key])} · open any line for the calc</span></div><div class="card-b" id="calcBody"></div></div>` : '';
+    const calcCard = ciOf(res) ? `<div class="card calc-card" id="sec-calcs"><div class="card-h">Calculations <span class="sub">${esc(STATE_SHORT[key])} · open any line for the calc</span></div><div class="card-b" id="calcBody"></div></div>` : '';
     out.innerHTML = `${actions}<div class="stale-dim">${html.replace('<!--CALCS-->', calcCard)}</div>`;
     if (calcCard) {
       calcApi = mountCalcs($('#calcBody', out), {
-        ci: calcInfo[res.system], cap, mode: S.mode, state: calcState,
+        ci: ciOf(res), cap, mode: S.mode, state: calcState,
         onSource: (line) => { tab = 'source'; srcLine = line; store.set('anTab', tab); openAnalysis(); },
         onMissingVar: (nm) => jumpVar(nm),
       });
     }
+    $('.note-chip.story', out)?.addEventListener('toggle', (e) => store.set('storyOpen', e.target.open));
     drawTradeoff($('#toChart', out), res, key, SMALL);
     renderCompare();
     renderSweep();
@@ -920,7 +963,7 @@ export function createDesigner(root, ctx) {
         { key: 'panels', view: 'top', zoom: 0.8, floor: 'mode', layers: { labels: true, dims: false, panels: true }, title: 'DG 11 mode shape with the effective panel widths B_j and B_g' },
         { key: 'under', view: 'under', floor: 'concrete', layers: { labels: false, dims: false, panels: false, xray: false }, title: 'Underside: deck ribs, studs and connections' },
       ]);
-      openReport({ result, key: sel(), calcInfo: calcInfo[result.system], shapes, views, model: modelFor(result, sel()) });
+      openReport({ result, key: sel(), calcInfo: ciOf(result), shapes, views, model: modelFor(result, sel()) });
     };
     $('#shareBtn', out).onclick = async () => { try { await navigator.clipboard.writeText(location.href); toast('Link copied — it reopens this exact design.'); } catch { toast(location.href); } };
     $('#jsonBtn', out).onclick = () => downloadText(`bay_${result.system}_${S.g}x${S.i}.json`, JSON.stringify({
@@ -929,6 +972,12 @@ export function createDesigner(root, ctx) {
       ...result,
     }, null, 1), 'application/json');
     $$('[data-goto-tab]', out).forEach(b => b.onclick = () => { tab = b.dataset.gotoTab; store.set('anTab', tab); openAnalysis(); });
+    $$('[data-jump]', out).forEach(a => a.onclick = (e) => {
+      e.preventDefault();
+      const t = $('#' + a.dataset.jump, out);
+      if (t && t.offsetHeight) t.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      else toast(a.dataset.jump === 'cmpCard' ? 'Nothing to compare yet: pin designs with "Pin to compare".' : 'Not shown for this design.');
+    });
   }
 
   // ------------------------------------------------------------------ quick result card
@@ -947,11 +996,11 @@ export function createDesigner(root, ctx) {
       const v = result.captured[key].values;
       const limit = v.tolerance_limit ?? 0.5;
       const pass = summ.pa <= limit;
-      const structural = calcInfo[result.system] ? C.structuralPass(calcInfo[result.system], v) : null;
+      const structural = ciOf(result) ? C.structuralPass(ciOf(result), v) : null;
       const ec = ecFromSolver(summ.ec);
       q.innerHTML = `
         <div class="q-top"><b>${esc(STATE_SHORT[key])}${key === 'best' ? ' <span class="star">★</span>' : ''}</b>
-          ${verdictPill(pass, structural)}</div>
+          ${verdictPill(pass, structural, summ.fn)}</div>
         <dl class="q-kpis">
           <div><dt>Peak accel.</dt><dd><b style="color:${pass ? 'var(--pass)' : 'var(--fail)'}">${fmtFixed(summ.pa, 3)}</b> %g <span class="muted">· ${fmtFixed(summ.pa / limit, 2)}×</span></dd></div>
           <div><dt>Frequency</dt><dd><b>${fmtFixed(summ.fn, 2)}</b> Hz</dd></div>
@@ -975,7 +1024,7 @@ export function createDesigner(root, ctx) {
     return {
       hash: location.hash, sys: res.system, g: r.girder_span, i: r.infill_span, conc: r.conc_type, deck: +r.deck_type, pcc: r.percent_comp,
       key, infill: ss.infill, girder: ss.girder, add: ss.add || 0, pa: ss.pa, fn: ss.fn, ec: ss.ec, limit: v.tolerance_limit ?? 0.5,
-      steelPsf: v.steel_w / v.bay_area, slab: v.Deck_Type + v.selected_deck_topping_thickness + (v.Additional_Topping || 0),
+      steelPsf: v.steel_w / v.bay_area, slab: v.Deck_Type + v.selected_deck_topping_thickness + (v.Additional_Topping || 0), tag: null,
       set: res.variant ? res.variant.note.replace(/^Set by the user instead of by the solver: /, '').replace(/\. Uses a copy[\s\S]*$/, '') : '',
     };
   }
@@ -985,13 +1034,22 @@ export function createDesigner(root, ctx) {
     if (!el || !result?.ok || !sel()) return;
     let pins = store.get('pins', []);
     const cur = pinOf(result, sel()), curId = pinId(cur);
-    const pinned = pins.some(p => pinId(p) === curId);
+    // every pin keeps its letter (A–D) for as long as it is pinned
+    const LETTERS = ['A', 'B', 'C', 'D'];
+    pins.forEach(p => { if (!p.tag) p.tag = LETTERS.find(l => !pins.some(q => q.tag === l)); });
+    const mine = pins.find(p => pinId(p) === curId);
+    if (mine) cur.tag = mine.tag;
     if (btn) {
-      btn.textContent = pinned ? 'Pinned ✓' : 'Pin to compare';
+      btn.textContent = mine ? `Pinned as ${mine.tag} ✓` : 'Pin to compare';
+      btn.title = mine ? `Unpin ${mine.tag}` : 'Keep this design to compare with others (up to 4)';
       btn.onclick = () => {
         pins = store.get('pins', []);
         if (pins.some(p => pinId(p) === curId)) pins = pins.filter(p => pinId(p) !== curId);
-        else { pins.push(cur); if (pins.length > MAX_PINS) { pins.shift(); toast(`Keeps the last ${MAX_PINS} pins; the oldest was removed.`); } }
+        else {
+          if (pins.length >= MAX_PINS) { const gone = pins.shift(); toast(`Keeps ${MAX_PINS} pins: ${gone.tag || 'the oldest'} was removed.`); }
+          cur.tag = LETTERS.find(l => !pins.some(q => q.tag === l));
+          pins.push(cur);
+        }
         store.set('pins', pins);
         renderCompare();
       };
@@ -1002,16 +1060,16 @@ export function createDesigner(root, ctx) {
       return;
     }
     const cols = [cur, ...others];
-    const bay = (p) => `${p.sys === 'composite' ? 'C' : 'NC'} ${p.g} × ${p.i} ft`;
-    const slab = (p) => `${p.conc ? 'LWC' : 'NWC'} · ${p.deck}" deck${p.sys === 'composite' ? ` · ${p.pcc} %` : ''}`;
+    const bay = (p) => `${p.sys === 'composite' ? 'C' : 'NC'} ${len.ft(p.g)} × ${len.ft(p.i)}`;
+    const slab = (p) => `${p.conc ? 'LWC' : 'NWC'} · ${len.in(p.deck, 1)} deck${p.sys === 'composite' ? ` · ${p.pcc} %` : ''}`;
     const ecTxt = (p) => { const e = ecFromSolver(p.ec); return `${fmtFixed(e.v, 2)} <span class="muted">${e.u}</span>`; };
     const dEc = (p) => (p === cur || !cur.ec ? '' : `<div class="tiny" style="color:${p.ec <= cur.ec ? 'var(--pass)' : 'var(--fail)'}">${p.ec >= cur.ec ? '+' : ''}${fmtFixed((p.ec / cur.ec - 1) * 100, 1)} % vs this</div>`);
     const row = (lab, f) => `<tr><td class="muted">${lab}</td>${cols.map(p => `<td>${f(p)}</td>`).join('')}</tr>`;
     el.innerHTML = `<div class="card" style="margin-top:12px"><div class="card-h">Compare <span class="sub">this design and your pins</span></div><div class="card-b" style="overflow-x:auto">
-      <table class="cmp"><thead><tr><th></th>${cols.map((p, n) => `<th>${n === 0 ? 'This design' : `<button type="button" class="link-btn" data-open-pin="${n - 1}" title="Open this design">Pin ${n}</button> <button type="button" class="link-btn" data-drop-pin="${n - 1}" title="Remove this pin" aria-label="Remove pin ${n}">✕</button>`}</th>`).join('')}</tr></thead><tbody>
+      <table class="cmp"><thead><tr><th></th>${cols.map((p, n) => `<th>${n === 0 ? `This design${cur.tag ? ` <span class="pin-tag">${cur.tag}</span>` : ''}` : `<button type="button" class="link-btn" data-open-pin="${n - 1}" title="Open this design"><span class="pin-tag">${p.tag}</span> open</button> <button type="button" class="link-btn" data-drop-pin="${n - 1}" title="Unpin ${p.tag}" aria-label="Unpin ${p.tag}">✕</button>`}</th>`).join('')}</tr></thead><tbody>
       ${row('Bay', p => esc(bay(p)))}${row('Slab', p => esc(slab(p)))}${row('State', p => esc(STATE_SHORT[p.key] || p.key))}
       ${row('Infill', p => `<span class="mono">${esc(p.infill)}</span>`)}${row('Girder', p => `<span class="mono">${esc(p.girder)}</span>`)}
-      ${row('Slab total', p => `${fmt(p.slab, 2)}"${p.add ? ` <span class="muted">(+${fmt(p.add, 2)}")</span>` : ''}`)}
+      ${row('Slab total', p => `${len.in(p.slab)}${p.add ? ` <span class="muted">(+${len.in(p.add)})</span>` : ''}`)}
       ${row('a<sub>p</sub>', p => `<b style="color:${p.pa <= p.limit ? 'var(--pass)' : 'var(--fail)'}">${fmtFixed(p.pa, 3)} %g</b>`)}
       ${row('f<sub>n</sub>', p => `${fmtFixed(p.fn, 2)} Hz`)}
       ${row('Carbon', p => ecTxt(p) + dEc(p))}
@@ -1055,8 +1113,8 @@ export function createDesigner(root, ctx) {
     const methods = [...new Set(pts.map(p => p.color))];
     el.innerHTML = `<div class="card" style="margin-top:12px">${head}<div class="card-b">
       <div class="row" style="gap:6px;flex-wrap:wrap;margin-bottom:6px">
-        <div class="seg seg-sm" id="swBy"><button data-v="g" class="${sweepBy === 'g' ? 'on' : ''}">vary L<sub>g</sub></button><button data-v="i" class="${sweepBy === 'i' ? 'on' : ''}">vary L<sub>j</sub></button></div>
-        <div class="seg seg-sm" id="swY"><button data-v="pa" class="${sweepY === 'pa' ? 'on' : ''}">initial a<sub>p</sub></button><button data-v="ec" class="${sweepY === 'ec' ? 'on' : ''}">best carbon</button></div></div>
+        <span class="sw-lab">Vary</span><div class="seg seg-sm" id="swBy"><button data-v="g" class="${sweepBy === 'g' ? 'on' : ''}">girder span L<sub>g</sub></button><button data-v="i" class="${sweepBy === 'i' ? 'on' : ''}">infill span L<sub>j</sub></button></div>
+        <span class="sw-lab">Show</span><div class="seg seg-sm" id="swY"><button data-v="pa" class="${sweepY === 'pa' ? 'on' : ''}">initial a<sub>p</sub></button><button data-v="ec" class="${sweepY === 'ec' ? 'on' : ''}">best carbon</button></div></div>
       <div class="chart-box" id="swChart"></div>
       <div class="legend">${[1, 2, 3, 4, 6, 5].filter(k => methods.includes(METHOD_COLORS[k])).map(k => `<span><i style="background:${METHOD_COLORS[k]}"></i>${METHOD_LABELS[k]}</span>`).join('')}</div>
       <div class="tiny muted" style="margin-top:4px">${sweepBy === 'g' ? `L<sub>j</sub> = ${r.infill_span} ft` : `L<sub>g</sub> = ${r.girder_span} ft`}, ${r.conc_type ? 'LWC' : 'NWC'}, ${r.deck_type}" deck${r.system === 'composite' ? `, ${r.percent_comp} %` : ''}, from the published dataset${result.variant ? '; values you set are not applied here' : ''}. Colour: the lowest-carbon fix. Click a point to open that span.</div></div></div>`;
@@ -1084,8 +1142,8 @@ export function createDesigner(root, ctx) {
       const p = res.states[k]?._path;
       if (!p || p.length < 2 || !init?._applies) continue;
       const step = (q, i) => ({
-        x: q['Peak Acceleration'], y: ecFromSolver(q['Embodied Carbon Scaled']).v, key: res.captured[k] ? k : undefined,
-        tip: `<b style="color:${STATE_COLOR[k]}">${esc(STATE_SHORT[k])}</b> <span class="tt-s">step ${i} of ${p.length}${res.captured[k] ? ' · click to show this path\'s design' : ''}</span>
+        x: q['Peak Acceleration'], y: ecFromSolver(q['Embodied Carbon Scaled']).v, key: res.captured[k] ? `${k}#${i}` : undefined,
+        tip: `<b style="color:${STATE_COLOR[k]}">${esc(STATE_SHORT[k])}</b> <span class="tt-s">step ${i} of ${p.length}${res.captured[k] ? ' · click to preview this step' : ''}</span>
           <div>${esc(q['Infill Sizes'])} / ${esc(q['Girder Sizes'])}${q['Additional Topping'] ? ` · +${q['Additional Topping']}" topping` : ''}</div>
           <div>${paTxt(q['Peak Acceleration'])} · ${ecTxt(q['Embodied Carbon Scaled'])}</div>`,
       });
@@ -1130,9 +1188,11 @@ export function createDesigner(root, ctx) {
     interactiveScatter(el, {
       series, ...size, hidden: chartHidden, xLabel: 'Peak acceleration (%g)', yLabel: `EC (${ecUnit()})`,
       xLine: limit, xLineLabel: `${limit} %g`, xMin: 0,
-      onPick: (k) => {
-        if (k === S.view || !result?.captured?.[k]) return;
-        S.view = k; writeHash(); renderAll();
+      onPick: (pick) => {
+        const [k, step] = String(pick).split('#');
+        if (!result?.captured?.[k]) return;
+        if (k !== S.view) { stepView = null; S.view = k; writeHash(); renderAll(); }
+        if (step) setStep(+step);
         const big = document.getElementById('toDlg');
         if (big?.open) drawTradeoff($('#toBigChart', big), result, k, BIG);
       },
@@ -1158,10 +1218,10 @@ export function createDesigner(root, ctx) {
   function validationCard(res, key) {
     const cap = res.captured[key];
     const va = cap.validation, rc = cap.recheck;
-    const sp = calcInfo[res.system] ? C.carbonSplit(cap, calcInfo[res.system]) : null;
+    const sp = ciOf(res) ? C.carbonSplit(cap, ciOf(res)) : null;
     const mt = res._match;
     const line = (ok, txt) => `<div class="row small" style="margin:3px 0"><span class="${ok === null ? 'skip-ic' : ok ? 'ok-ic' : 'bad-ic'}">${ok === null ? '·' : ok ? '✓' : '✗'}</span><span>${txt}</span></div>`;
-    let html = `<div class="card" style="margin-top:12px"><div class="card-h">Validation <span class="sub">is the tool showing the solver's numbers?</span></div><div class="card-b">`;
+    let html = `<div class="card" style="margin-top:12px" id="sec-valid"><div class="card-h">Validation <span class="sub">is the tool showing the solver's numbers?</span></div><div class="card-b">`;
     if (va) html += line(va.all_ok, `<b>${va.n_ok}/${va.n}</b> reported outputs reproduced from captured internals${va.n_known_quirk ? ` (+${va.n_known_quirk} known reporting quirk)` : ''}`);
     if (rc) html += line(rc.n_bad === 0, `<b>${rc.n_ok}</b> solver lines re-run at this pair reproduce their values${rc.n_bad ? `, <b>${rc.n_bad}</b> differ` : ''}`);
     if (sp) html += line(sp.ok, 'carbon parts sum to the solver\'s EC');
@@ -1191,6 +1251,7 @@ export function createDesigner(root, ctx) {
     const userCamber = mo.camber_infill !== undefined || mo.camber_girder !== undefined;
     const wi = result.variant?.whatif || {};
     const wiEc = ['ec_steel', 'ec_deck', 'ec_studs', 'ec_conc_override'].some(f => wi[f] !== undefined);
+    const yours = (f) => (wi[f] !== undefined ? ' <b style="color:var(--warn)">(set by you)</b>' : '');
     const rows = [
       ['Infill spacing', `${fmt(v.infill_spacing, 3)} ft (${v.NumInfill} interior infills)`,
         nInf() ? IN('Beams between girders (set by you)')
@@ -1208,7 +1269,7 @@ export function createDesigner(root, ctx) {
         comp && userCamber ? IN('Camber and studs (Custom design)') : FX(comp ? 'camber rule fixed in the code; set your own in Custom design' : 'fixed in the code')],
       ['Vibration (DG 11)', `vibration LL ${v.live_load_vibrations} psf + ${fmt(v.dead_load, 0)} psf; β = ${fmt(v.damping_ratio ?? v.DR, 4)}${wi.damping_override !== undefined ? ' <b style="color:var(--warn)">(set by you)</b>' : ''}; limit ${v.tolerance_limit} %g; W<sub>j</sub> × 1.5 (continuous infills)`,
         IN(`Occupancy (vibration LL${wi.damping_override !== undefined ? ', limit' : ', β, limit'} from the DG 11 table)`) + (wi.damping_override !== undefined ? ' ' + IN('Damping ratio (What-if)') : '') + ' ' + FX(`${fmt(v.dead_load, 0)} psf vibration dead load and W<sub>j</sub> × 1.5 fixed in the code`)],
-      ['Embodied carbon', `kg CO₂e/kg: steel ${fmt(v.ec_steel ?? EC_PUB.es, 3)}, deck ${fmt(v.ec_deck ?? EC_PUB.ed, 3)}${comp ? `, studs ${fmt(v.ec_studs ?? EC_PUB.est, 3)}` : ''}, ${lw ? 'LWC' : 'NWC'} ${fmt(v.Conc_ECV, 3)}`,
+      ['Embodied carbon', `kg CO₂e/kg: steel ${fmt(v.ec_steel ?? EC_PUB.es, 3)}${yours('ec_steel')}, deck ${fmt(v.ec_deck ?? EC_PUB.ed, 3)}${yours('ec_deck')}${comp ? `, studs ${fmt(v.ec_studs ?? EC_PUB.est, 3)}${yours('ec_studs')}` : ''}, ${lw ? 'LWC' : 'NWC'} ${fmt(v.Conc_ECV, 3)}${yours('ec_conc_override')}`,
         wiEc ? IN('Carbon factors (What-if)') : FX('Table 3 factors fixed in the code; try others under What-if')],
     ].filter(Boolean);
     const body = `<table>${rows.map(([a, b, src]) => `<tr><td>${a}</td><td>${b}<div class="src-row">${src}</div></td></tr>`).join('')}</table>
@@ -1229,7 +1290,7 @@ export function createDesigner(root, ctx) {
       grp('Overlay', [['concrete', 'None', 'No colour overlay: see-through concrete'], ['mode', 'Mode shape', 'DG 11 combined mode φ(x, z) from Δj and Δg'], ['accel', 'Peak accel.', 'a_p × φ: DG 11 peak acceleration distributed by the mode shape, with the 0.5 %g contour'], ['defl', 'Deflection', 'DG 11 static deflection Δj + Δg shaped by φ']], bay.floorMode, 'floor') +
       grp('Motion', [['still', 'Still'], ['vibrate', 'Vibrate', 'Animate the floor at its frequency fn (slowed)'], ['walk', 'Walk test', 'A walker crosses the bay, steps off onto the adjacent floor and waits while the response decays. The Peak accel. colours follow them: DG 11 a_p × φ at the walker × φ, building up and decaying as 1 − e^(−t/τ), τ = 1/(2πβfn); the steady value at mid-bay is the solver\'s a_p.']], bay.motion, 'motion') +
       grp('View', [['iso', '3D'], ['top', 'Plan'], ['section', 'Section', 'Cut through the slab, deck and girders'], ['under', 'Below', 'Underside: deck ribs and studs'], ['close', 'Close-up', 'Corner close-up of the connection and studs']], bay.view, 'view') +
-      `<div class="vp-group"><button id="glossBtn" title="What every control and readout in the 3D view means" aria-label="What the 3D view shows">?</button></div>` +
+      `<div class="vp-group"><button id="glossBtn" title="What every control and readout in the 3D view means">What's this?</button></div>` +
       grp('Show', [['slab', 'Slab'], ['deck', 'Deck'], ['studs', 'Studs'], ['ghosts', 'Neighbours', 'Ghost the eight surrounding bays: DG 11 treats this as an interior bay of a continuous floor'], ['panels', 'Bj / Bg', 'DG 11 effective panel widths: the strips of floor (reaching into the neighbouring bays) whose weight moves with the beams (B_j) and with the girders (B_g)'], ['xray', 'X-ray', 'See-through slab and deck'], ['labels', 'Labels'], ['dims', 'Dims'], ['columns', 'Columns']], (v) => L[v], 'layer');
     $('#sideBtn', tb).onclick = () => { root.querySelector('.designer').classList.toggle('show-side'); renderTools(); };
     $('#glossBtn', tb).onclick = () => $('#glossDlg', root).showModal();
@@ -1246,6 +1307,7 @@ export function createDesigner(root, ctx) {
       <label class="vp-slider" title="Section cut position along the girders">Cut<input type="range" id="cutSl" min="0" max="0.98" step="0.01" value="${bay.cut}"></label>
       ${bay.motion === 'walk' ? `<label class="vp-slider" title="Walking pace (DG 11 considers 1.6–2.2 Hz)">Pace<input type="range" id="stSl" min="1.6" max="2.2" step="0.05" value="${bay.stepHz}"><b id="stV">${fmt(bay.stepHz, 2)} Hz</b></label>` : ''}
       <span class="vp-hint">Click the floor to stomp · drag to orbit · scroll to zoom</span>`;
+    placeOverlays();
     $('#exSl', root).oninput = (e) => { bay.setExaggeration(+e.target.value); $('#exV', root).textContent = e.target.value; };
     $('#slSl', root).oninput = (e) => { bay.setSlow(+e.target.value); $('#slV', root).textContent = fmt(+e.target.value, 2) + '×'; };
     $('#cutSl', root).oninput = (e) => bay.setSection(+e.target.value);
@@ -1303,6 +1365,8 @@ export function createDesigner(root, ctx) {
     const cur = stateSummary(res, key);
     if (key === ref) {
       delta = `${key === 'check' ? 'Your members' : 'Strength and deflection only'} · a<sub>p</sub> <b style="color:${cur.pa <= limit ? 'var(--pass)' : 'var(--fail)'}">${fmtFixed(cur.pa, 3)} %g</b>${cur.pa > limit ? ` (limit ${limit})` : ''}`;
+    } else if (viewable(ref) && (() => { const r0 = stateSummary(res, ref); return r0.infill === cur.infill && r0.girder === cur.girder && (r0.add || 0) === (cur.add || 0); })()) {
+      delta = `Same members as ${NAME[ref]}${cur.pa <= limit ? ': it already meets the limit, so nothing was changed' : ''} · a<sub>p</sub> <b style="color:${cur.pa <= limit ? 'var(--pass)' : 'var(--fail)'}">${fmtFixed(cur.pa, 3)} %g</b>`;
     } else if (viewable(ref)) {
       const r0 = stateSummary(res, ref);
       const mem = (lab, x0, x1) => x0 === x1 ? `<span class="muted">${lab} same</span>` : `${lab} <b class="mono">${esc(x0)} → ${esc(x1)}</b>`;
@@ -1326,6 +1390,7 @@ export function createDesigner(root, ctx) {
     el.innerHTML = `<div class="vs-row">
         <button class="vs-swap" id="vsSwap" title="Swap between ${NAME[a]} and Best (key B)" aria-label="Swap between ${NAME[a]} and Best">⇄</button>
         <div class="vs-seg" role="group" aria-label="Design state">${chip(a)}<span class="vs-sep" title="Each mitigation path starts from the initial design">${paths.map(chip).join('')}</span>${chip(b)}</div>
+        ${Object.keys(res.variant?.whatif || {}).length ? `<span class="vs-wi" title="${esc(noteOf(res))}">What-if active: results differ from the paper <button type="button" id="wiChipReset">Reset</button></span>` : ''}
       </div>
       ${steps}
       <div class="vs-delta">${delta}</div>`;
@@ -1336,6 +1401,7 @@ export function createDesigner(root, ctx) {
       $('#stNext', el).onclick = () => setStep(stepI + 1);
     }
     $('#vsSwap', el).onclick = swapState;
+    $('#wiChipReset', el)?.addEventListener('click', () => { set({ dmp: null, es: null, ed: null, est: null, ecc: null }, { quiet: true }); run(); });
   }
   // ← / → step through the design states, B swaps the two ends (not while typing in an input)
   document.addEventListener('keydown', (e) => {
@@ -1348,6 +1414,14 @@ export function createDesigner(root, ctx) {
       setStep(cur + (e.key === ']' ? 1 : -1));
     }
   });
+
+  // the HUD sits above the slider bar and the preview tag below the toolbar, which both wrap on narrow views
+  function placeOverlays() {
+    const bh = $('#vpBottom', root)?.offsetHeight || 0, th = $('#vpTools', root)?.offsetHeight || 0;
+    $('#vpHud', root).style.bottom = `${bh + 22}px`;
+    $('#vpPrev', root).style.top = `${th + 20}px`;
+  }
+  new ResizeObserver(() => placeOverlays()).observe(vp);
 
   function renderHud() {
     const hud = $('#vpHud', root);
@@ -1433,7 +1507,7 @@ export function createDesigner(root, ctx) {
     $('#anClose', tabs).onclick = () => $('#anDlg', root).close();
     const body = $('#anBody', root);
     if (!cap) { body.innerHTML = `<div class="muted">${result && !result.ok ? 'No design — nothing to show.' : 'Run the solver to see every calculation.'}</div>`; return; }
-    const ci = calcInfo[result.system];
+    const ci = ciOf(result);
     if (tab === 'vars') {
       body.innerHTML = `<div class="calc-toolbar"><input class="text-in" id="varQ" placeholder="Search by name, symbol or variable…" value="${esc(varFilter)}"></div>${C.renderAllVars(cap, { filter: varFilter, ci })}`;
       $('#varQ', body).oninput = debounce((e) => { varFilter = e.target.value; renderAnalysis(); const q = $('#varQ', root); if (q) { q.focus(); q.setSelectionRange(q.value.length, q.value.length); } }, 200);
@@ -1477,7 +1551,7 @@ export function createDesigner(root, ctx) {
   function validationDetail(cap) {
     const res = result;
     const va = cap.validation, rc = cap.recheck, mt = res._match;
-    const ci = calcInfo[res.system];
+    const ci = ciOf(res);
     const sp = C.carbonSplit(cap, ci);
     // five checks, each said in plain words with its result; the evidence is folded underneath
     const card = (n, title, proves, ok, result, detail) => `<div class="vcard ${ok === null ? 'na' : ok ? 'ok' : 'bad'}">

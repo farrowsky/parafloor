@@ -222,7 +222,8 @@ export function pathStory(res, k) {
   }
   if (k === 'conc') {
     const add = st['Additional Topping'];
-    return `Extra concrete topping in ¼ in steps (up to 10 in), re-picking the lowest-carbon passing pair at each depth${steps ? ` (${steps} step${steps === 1 ? '' : 's'})` : ''}: +${fmt(add, 2)} in of topping; ${mem('infill', init['Infill Sizes'], st['Infill Sizes'])} and ${mem('girder', init['Girder Sizes'], st['Girder Sizes'])}. ${ok ? `a<sub>p</sub> = ${pa(end)}.` : tail}`;
+    const q = Math.round(add / 0.25);
+    return `Extra concrete topping, ¼ in at a time (up to 10 in), re-picking the lowest-carbon passing pair at each depth: +${fmt(add, 2)} in of topping (${q} step${q === 1 ? '' : 's'} of ¼ in); ${mem('infill', init['Infill Sizes'], st['Infill Sizes'])} and ${mem('girder', init['Girder Sizes'], st['Girder Sizes'])}. ${ok ? `a<sub>p</sub> = ${pa(end)}.` : tail}`;
   }
   if (k === 'steel') {
     return `Not step by step: the solver searches every infill × girder pair that passes all checks with a<sub>p</sub> ≤ ${lim} %g and keeps the lowest-carbon one: ${esc(st['Infill Sizes'])} / ${esc(st['Girder Sizes'])}, a<sub>p</sub> = ${pa(end)}.`;
@@ -235,7 +236,7 @@ export function pathStory(res, k) {
       if (!s?._applies) return `${NAME[p]}: not needed`;
       const pass = s['Peak Acceleration'] <= lim;
       const e = ec(s['Embodied Carbon Scaled']);
-      return `${NAME[p]}: ${pass ? `${fmt(e.v, 2)} ${e.u}` : 'does not pass'}`;
+      return `${NAME[p]}: ${pass ? `${e.v.toFixed(2)} ${e.u}` : 'does not pass'}`;
     });
     if (res.condition_class === 1) return 'The initial design already meets the limit, so it is the best design.';
     if (res.condition_class === 5) return `No path reaches the limit (${rows.join('; ')}).`;
@@ -263,6 +264,7 @@ export function cautions(res, fn) {
   for (const [nm, v] of [['girder span', r.girder_span], ['infill span', r.infill_span]]) if (v < 10 || v > 50) scope.push(`${nm} ${v} ft (studied 10–50 ft)`);
   if (r.system === 'composite' && ![25, 50, 75].includes(r.percent_comp)) scope.push(`${r.percent_comp} % composite (studied 25, 50, 75 %)`);
   if (r.building_use !== undefined && r.building_use !== 3) scope.push('an occupancy other than residence');
+  if ((r.floor_length !== undefined && r.floor_length !== 200) || (r.floor_width !== undefined && r.floor_width !== 200)) scope.push(`floor plate ${r.floor_length} × ${r.floor_width} ft (studied 200 × 200 ft)`);
   if (r.clear_spans !== undefined && r.clear_spans !== 3) scope.push(`deck over ${r.clear_spans} construction span${r.clear_spans === 1 ? '' : 's'} (studied 3)`);
   if (scope.length) {
     out.push({ kind: 'scope', short: 'outside the study',
