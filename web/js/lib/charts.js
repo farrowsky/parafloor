@@ -59,7 +59,9 @@ export function interactiveScatter(el, opts) {
     const xLine = opts.xLine;
     // axes fixed to every series so toggling does not rescale
     let x0 = opts.xMin ?? Math.min(...all.map(p => p.x), xLine ?? Infinity), x1 = Math.max(...all.map(p => p.x), xLine ?? -Infinity);
-    let y0 = Math.min(...all.map(p => p.y)), y1 = Math.max(...all.map(p => p.y));
+    const yLine = opts.yLine;
+    let y0 = Math.min(...all.map(p => p.y), yLine ?? Infinity), y1 = Math.max(...all.map(p => p.y), yLine ?? -Infinity);
+    if (opts.yMin !== undefined) y0 = Math.min(y0, opts.yMin);
     if (!all.length) { x0 = 0; x1 = 1; y0 = 0; y1 = 1; }
     const xr = (x1 - x0) || 1, yr = (y1 - y0) || 1;
     x0 -= xr * 0.06; x1 += xr * 0.06; y0 -= yr * 0.1; y1 += yr * 0.1;
@@ -75,6 +77,11 @@ export function interactiveScatter(el, opts) {
       s += `<rect x="${X(xLine)}" y="${pad.t}" width="${Math.max(0, pad.l + W - X(xLine))}" height="${H}" fill="var(--fail)" opacity=".05"/>`;
       s += `<line x1="${X(xLine)}" x2="${X(xLine)}" y1="${pad.t}" y2="${pad.t + H}" stroke="currentColor" stroke-dasharray="4 3" stroke-width="1.4" style="color:var(--text)" opacity=".7"/>`;
       if (opts.xLineLabel) s += `<text x="${X(xLine) + 4}" y="${pad.t + 10}" style="fill:var(--text)">${esc(opts.xLineLabel)}</text>`;
+    }
+    if (Number.isFinite(yLine)) {
+      s += `<rect x="${pad.l}" y="${pad.t}" width="${W}" height="${Math.max(0, Y(yLine) - pad.t)}" fill="var(--fail)" opacity=".05"/>`;
+      s += `<line x1="${pad.l}" x2="${pad.l + W}" y1="${Y(yLine)}" y2="${Y(yLine)}" stroke="currentColor" stroke-dasharray="4 3" stroke-width="1.4" style="color:var(--text)" opacity=".7"/>`;
+      if (opts.yLineLabel) s += `<text x="${pad.l + W - 4}" y="${Y(yLine) - 4}" text-anchor="end" style="fill:var(--text)">${esc(opts.yLineLabel)}</text>`;
     }
     const hits = [];
     vis.forEach((se, si) => {

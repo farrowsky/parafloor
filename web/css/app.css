@@ -696,6 +696,12 @@ body.col-dragging, body.col-dragging * { cursor: col-resize !important; user-sel
   padding: 6px 12px; border-radius: 9px; background: rgba(10,14,19,.84); border: 1px solid #ffd27a; color: #e7edf3; font-size: 12px; text-align: center; pointer-events: none; }
 .vp-prev[hidden] { display: none; }
 .vp-prev span { color: #b4c0cc; }
+/* compare pinned designs */
+table.cmp { border-collapse: collapse; font-size: 12px; width: 100%; }
+table.cmp th, table.cmp td { padding: 4px 6px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
+table.cmp th { font-weight: 600; white-space: nowrap; }
+table.cmp td:first-child { white-space: nowrap; }
+table.cmp td:nth-child(2), table.cmp th:nth-child(2) { background: color-mix(in srgb, var(--accent) 7%, transparent); }
 /* how a design state was reached */
 .path-story { margin-top: 8px; font-size: 12.5px; line-height: 1.5; color: var(--text2); }
 .path-story .ps-h { display: block; font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin-bottom: 2px; }

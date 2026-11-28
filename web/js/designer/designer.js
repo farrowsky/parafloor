@@ -23,6 +23,7 @@ const EXAMPLES = [
   { label: '40 × 40 ft non-composite', note: 'heavy enough to pass as built', p: { system: 'noncomposite', g: 40, i: 40 } },
 ];
 const REPO = 'https://github.com/farrowsky/parafloor';
+const LIMIT_PA = 0.5;   // the residential tolerance limit the published dataset was run with
 const DEFAULTS = { system: 'composite', mode: 'optimize', g: 30, i: 30, ninf: null, slab: null, gage: null, conc: 0, deck: 3, pcc: 50, use: 3, clear: 3, fl: 200, fw: 200, is: null, gs: null, ci: null, cg: null, si: null, sg: null, dmp: null, es: null, ed: null, est: null, ecc: null, view: 'best' };
 // what-if inputs: state key -> request field (either mode; null = the paper's value)
 const WHATIF = { dmp: 'damping', es: 'ec_steel', ed: 'ec_deck', est: 'ec_studs', ecc: 'ec_conc' };
@@ -799,11 +800,13 @@ export function createDesigner(root, ctx) {
       </button>`;
     }
     html += `</div></div></div>`;
+    html += '<div id="cmpCard"></div>';
 
     // mitigation trade-off chart (interactive; drawn after the panel is in the page)
     html += `<div class="card" style="margin-top:12px"><div class="card-h">Mitigation trade-off <span class="sub">hover · click a state</span>
       <button class="icon-btn sm" id="toBig" title="Open a large, interactive view" aria-label="Enlarge the chart"><svg viewBox="0 0 24 24" width="15" height="15"><path fill="currentColor" d="M4 4h6v2H7.4l4 4L10 11.4l-4-4V10H4V4Zm16 0v6h-2V7.4l-4 4L12.6 10l4-4H14V4h6ZM4 20v-6h2v2.6l4-4 1.4 1.4-4 4H10v2H4Zm16 0h-6v-2h2.6l-4-4 1.4-1.4 4 4V14h2v6Z"/></svg></button></div>
       <div class="card-b"><div class="chart-box" id="toChart"></div></div></div>`;
+    html += '<div id="sweepCard"></div>';
 
     // carbon split
     if (calcInfo[res.system]) {
@@ -837,6 +840,7 @@ export function createDesigner(root, ctx) {
     const actions = `<div class="out-actions">
       <button class="btn btn-primary btn-sm" id="repBtn" title="Printable report: inputs, screenshots, diagrams and every calculation">Calc report</button>
       <button class="btn btn-sm" id="engBtn" data-goto-tab="valid" title="Validation, every engine variable explained, and the solver source">Engine details</button>
+      <button class="btn btn-sm" id="pinBtn" title="Keep this design to compare with others (up to 4)">Pin to compare</button>
       <button class="btn btn-sm" id="shareBtn" title="Copy a link to this design">Copy link</button>
       <button class="btn btn-ghost btn-sm" id="jsonBtn" title="Every captured value as JSON">JSON</button></div>`;
     html += `<div class="tiny muted" style="margin-top:12px">Engine: <code>${esc(res.engine.notebook)}</code> solver cell, SHA-256 ${esc(res.engine.solver_cell_sha256.slice(0, 12))}… · Python ${esc(res.engine.python)}, numpy ${esc(res.engine.numpy)}, pandas ${esc(res.engine.pandas)}</div>`;
@@ -851,6 +855,8 @@ export function createDesigner(root, ctx) {
       });
     }
     drawTradeoff($('#toChart', out), res, key, SMALL);
+    renderCompare();
+    renderSweep();
     $('#toBig', out).onclick = () => openTradeoff();
     renderAssume();
     $$('.state', out).forEach(b => b.onclick = () => { if (b.disabled) return; S.view = b.dataset.st; writeHash(); renderAll(); });
@@ -908,6 +914,109 @@ export function createDesigner(root, ctx) {
       if (window.innerWidth <= 640) $('#dOut', root).scrollIntoView({ behavior: 'smooth', block: 'start' });
       else { root.querySelector('.designer').classList.add('show-side'); renderTools(); }
     };
+  }
+
+  // ------------------------------------------------------------------ compare pinned designs
+  // A pin is a snapshot of one design state: enough to show it beside the current one and a link to reopen it.
+  const MAX_PINS = 4;
+  function pinOf(res, key) {
+    const ss = stateSummary(res, key), v = res.captured[key].values, r = res.request;
+    return {
+      hash: location.hash, sys: res.system, g: r.girder_span, i: r.infill_span, conc: r.conc_type, deck: +r.deck_type, pcc: r.percent_comp,
+      key, infill: ss.infill, girder: ss.girder, add: ss.add || 0, pa: ss.pa, fn: ss.fn, ec: ss.ec, limit: v.tolerance_limit ?? 0.5,
+      steelPsf: v.steel_w / v.bay_area, slab: v.Deck_Type + v.selected_deck_topping_thickness + (v.Additional_Topping || 0),
+      set: res.variant ? res.variant.note.replace(/^Set by the user instead of by the solver: /, '').replace(/\. Uses a copy[\s\S]*$/, '') : '',
+    };
+  }
+  const pinId = (p) => JSON.stringify([p.sys, p.g, p.i, p.conc, p.deck, p.pcc, p.key, p.infill, p.girder, p.add, p.set]);
+  function renderCompare() {
+    const el = $('#cmpCard', root), btn = $('#pinBtn', root);
+    if (!el || !result?.ok || !sel()) return;
+    let pins = store.get('pins', []);
+    const cur = pinOf(result, sel()), curId = pinId(cur);
+    const pinned = pins.some(p => pinId(p) === curId);
+    if (btn) {
+      btn.textContent = pinned ? 'Pinned ✓' : 'Pin to compare';
+      btn.onclick = () => {
+        pins = store.get('pins', []);
+        if (pins.some(p => pinId(p) === curId)) pins = pins.filter(p => pinId(p) !== curId);
+        else { pins.push(cur); if (pins.length > MAX_PINS) { pins.shift(); toast(`Keeps the last ${MAX_PINS} pins; the oldest was removed.`); } }
+        store.set('pins', pins);
+        renderCompare();
+      };
+    }
+    const others = pins.filter(p => pinId(p) !== curId);
+    if (!others.length) {
+      el.innerHTML = pins.length ? '' : `<div class="tiny muted" style="margin:10px 2px 0">Tip: <b>Pin to compare</b> keeps this design; pin others to see them side by side.</div>`;
+      return;
+    }
+    const cols = [cur, ...others];
+    const bay = (p) => `${p.sys === 'composite' ? 'C' : 'NC'} ${p.g} × ${p.i} ft`;
+    const slab = (p) => `${p.conc ? 'LWC' : 'NWC'} · ${p.deck}" deck${p.sys === 'composite' ? ` · ${p.pcc} %` : ''}`;
+    const ecTxt = (p) => { const e = ecFromSolver(p.ec); return `${fmtFixed(e.v, 2)} <span class="muted">${e.u}</span>`; };
+    const dEc = (p) => (p === cur || !cur.ec ? '' : `<div class="tiny" style="color:${p.ec <= cur.ec ? 'var(--pass)' : 'var(--fail)'}">${p.ec >= cur.ec ? '+' : ''}${fmtFixed((p.ec / cur.ec - 1) * 100, 1)} % vs this</div>`);
+    const row = (lab, f) => `<tr><td class="muted">${lab}</td>${cols.map(p => `<td>${f(p)}</td>`).join('')}</tr>`;
+    el.innerHTML = `<div class="card" style="margin-top:12px"><div class="card-h">Compare <span class="sub">this design and your pins</span></div><div class="card-b" style="overflow-x:auto">
+      <table class="cmp"><thead><tr><th></th>${cols.map((p, n) => `<th>${n === 0 ? 'This design' : `<button type="button" class="link-btn" data-open-pin="${n - 1}" title="Open this design">Pin ${n}</button> <button type="button" class="link-btn" data-drop-pin="${n - 1}" title="Remove this pin" aria-label="Remove pin ${n}">✕</button>`}</th>`).join('')}</tr></thead><tbody>
+      ${row('Bay', p => esc(bay(p)))}${row('Slab', p => esc(slab(p)))}${row('State', p => esc(STATE_SHORT[p.key] || p.key))}
+      ${row('Infill', p => `<span class="mono">${esc(p.infill)}</span>`)}${row('Girder', p => `<span class="mono">${esc(p.girder)}</span>`)}
+      ${row('Slab total', p => `${fmt(p.slab, 2)}"${p.add ? ` <span class="muted">(+${fmt(p.add, 2)}")</span>` : ''}`)}
+      ${row('a<sub>p</sub>', p => `<b style="color:${p.pa <= p.limit ? 'var(--pass)' : 'var(--fail)'}">${fmtFixed(p.pa, 3)} %g</b>`)}
+      ${row('f<sub>n</sub>', p => `${fmtFixed(p.fn, 2)} Hz`)}
+      ${row('Carbon', p => ecTxt(p) + dEc(p))}
+      ${row('Steel', p => getUnits() === 'si' ? `${fmtFixed(p.steelPsf * 4.8824, 1)} kg/m²` : `${fmtFixed(p.steelPsf, 2)} psf`)}
+      ${row('Set by you', p => (p.set ? `<span class="tiny">${esc(p.set)}</span>` : '<span class="muted">—</span>'))}
+      </tbody></table></div></div>`;
+    $$('[data-open-pin]', el).forEach(b => b.onclick = () => { location.hash = others[+b.dataset.openPin].hash; });
+    $$('[data-drop-pin]', el).forEach(b => b.onclick = () => { const id = pinId(others[+b.dataset.dropPin]); store.set('pins', store.get('pins', []).filter(p => pinId(p) !== id)); renderCompare(); });
+  }
+
+  // ------------------------------------------------------------------ span sweep from the published designs
+  // For inputs on the published grid: initial a_p (or the best design's carbon) against one span, the other span and
+  // the slab held, straight from the 40,344 published designs, coloured by the lowest-carbon fix. No solver run.
+  let sweepBy = store.get('sweepBy', 'g'), sweepY = store.get('sweepY', 'pa');
+  async function renderSweep() {
+    const el = $('#sweepCard', root);
+    if (!el || !result?.ok) return;
+    const r = result.request;
+    const fixedSpan = sweepBy === 'g' ? r.infill_span : r.girder_span;
+    const onSlice = r.building_use === 3 && r.clear_spans === 3 && r.floor_length === 200 && r.floor_width === 200 &&
+      (r.system === 'noncomposite' || [25, 50, 75].includes(r.percent_comp));
+    const head = `<div class="card-h">Span sweep <span class="sub">published designs · no solver run</span></div>`;
+    if (!onSlice || fixedSpan < 10 || fixedSpan > 50) {
+      el.innerHTML = `<div class="card" style="margin-top:12px">${head}<div class="card-b small muted">Available for the paper's grid: residential, deck over 3 spans, 200 × 200 ft floor${r.system === 'composite' ? ', 25 / 50 / 75 % composite' : ''}, and the span held fixed between 10 and 50 ft.</div></div>`;
+      return;
+    }
+    let d;
+    try { d = await getDs(r.system); } catch { return; }
+    if (!result?.ok || result.request !== r) return;          // a newer result replaced this one
+    const pts = [];
+    for (let s = 10; s <= 50; s++) {
+      const row = d.find({ g: sweepBy === 'g' ? s : r.girder_span, i: sweepBy === 'g' ? r.infill_span : s, conc: r.conc_type, deck: +r.deck_type, pcc: r.percent_comp });
+      if (row === undefined) continue;
+      const m = d.get('method', row), pa = d.get('initial.pa', row), bec = d.get('best.ec', row), ie = d.get('initial.ec', row);
+      const y = sweepY === 'pa' ? pa : (m === 5 ? NaN : ecFromDataset(bec).v);
+      const here = s === (sweepBy === 'g' ? r.girder_span : r.infill_span);
+      pts.push({ x: s, y, color: METHOD_COLORS[m], ring: here, size: here ? 6 : 3.4, key: String(s),
+        tip: `<b>${sweepBy === 'g' ? `L<sub>g</sub> ${s}` : `L<sub>j</sub> ${s}`} ft</b>${here ? ' <span class="tt-s">· this bay</span>' : ''}<div>initial a<sub>p</sub> <b style="color:${pa <= LIMIT_PA ? 'var(--pass)' : 'var(--fail)'}">${fmtFixed(pa, 3)} %g</b></div>
+          <div>carbon ${fmtFixed(ecFromDataset(ie).v, 2)} → ${m === 5 ? '—' : fmtFixed(ecFromDataset(bec).v, 2)} ${ecUnit()}</div><div style="color:${METHOD_COLORS[m]}">${esc(METHOD_LABELS[m])}</div><div class="tt-s">click to open this span</div>` });
+    }
+    const methods = [...new Set(pts.map(p => p.color))];
+    el.innerHTML = `<div class="card" style="margin-top:12px">${head}<div class="card-b">
+      <div class="row" style="gap:6px;flex-wrap:wrap;margin-bottom:6px">
+        <div class="seg seg-sm" id="swBy"><button data-v="g" class="${sweepBy === 'g' ? 'on' : ''}">vary L<sub>g</sub></button><button data-v="i" class="${sweepBy === 'i' ? 'on' : ''}">vary L<sub>j</sub></button></div>
+        <div class="seg seg-sm" id="swY"><button data-v="pa" class="${sweepY === 'pa' ? 'on' : ''}">initial a<sub>p</sub></button><button data-v="ec" class="${sweepY === 'ec' ? 'on' : ''}">best carbon</button></div></div>
+      <div class="chart-box" id="swChart"></div>
+      <div class="legend">${[1, 2, 3, 4, 6, 5].filter(k => methods.includes(METHOD_COLORS[k])).map(k => `<span><i style="background:${METHOD_COLORS[k]}"></i>${METHOD_LABELS[k]}</span>`).join('')}</div>
+      <div class="tiny muted" style="margin-top:4px">${sweepBy === 'g' ? `L<sub>j</sub> = ${r.infill_span} ft` : `L<sub>g</sub> = ${r.girder_span} ft`}, ${r.conc_type ? 'LWC' : 'NWC'}, ${r.deck_type}" deck${r.system === 'composite' ? `, ${r.percent_comp} %` : ''}, from the published dataset${result.variant ? '; values you set are not applied here' : ''}. Colour: the lowest-carbon fix. Click a point to open that span.</div></div></div>`;
+    interactiveScatter($('#swChart', el), {
+      series: [{ name: 'sweep', color: 'var(--muted)', line: true, size: 3.4, legend: false, points: pts }], legend: false, width: SMALL.width, height: 220,
+      xLabel: sweepBy === 'g' ? 'Girder span Lg (ft)' : 'Infill span Lj (ft)', yLabel: sweepY === 'pa' ? 'Initial a_p (%g)' : `Best carbon (${ecUnit()})`,
+      yLine: sweepY === 'pa' ? LIMIT_PA : undefined, yLineLabel: sweepY === 'pa' ? `${LIMIT_PA} %g` : undefined, yMin: sweepY === 'pa' ? 0 : undefined,
+      onPick: (k) => { set(sweepBy === 'g' ? { g: +k } : { i: +k }, { quiet: true }); run(); },
+    });
+    $$('#swBy button', el).forEach(b => b.onclick = () => { sweepBy = b.dataset.v; store.set('sweepBy', sweepBy); renderSweep(); });
+    $$('#swY button', el).forEach(b => b.onclick = () => { sweepY = b.dataset.v; store.set('sweepY', sweepY); renderSweep(); });
   }
 
   // ------------------------------------------------------------------ mitigation trade-off chart
