@@ -446,7 +446,9 @@ export function createDesigner(root, ctx) {
     const tick = setInterval(() => {
       const s = (performance.now() - t0) / 1000;
       const sub = $('#vpOverlay .s-sub', root);
-      if (sub) sub.textContent = `${Math.floor(s)} s${pyReadyAt === null ? ' · the first run downloads Python, up to about 30 s' : s > 10 ? ' · some inputs, such as lightweight concrete on 1.5" deck, take up to a minute' : ''}`;
+      // the slow-input note counts solving time only, not the first run's Python download
+      const solving = pyReadyAt === null ? 0 : (performance.now() - Math.max(t0, pyReadyAt)) / 1000;
+      if (sub) sub.textContent = `${Math.floor(s)} s${pyReadyAt === null ? ' · the first run downloads Python, up to about 30 s' : solving > 10 ? ' · some inputs, such as lightweight concrete on 1.5" deck, take up to a minute' : ''}`;
       $('#runBtn', root).innerHTML = `<span class="spinner"></span> Solving… ${Math.floor(s)} s`;
       const sb = $('#staleB', root);
       if (pending && sb) sb.lastChild.textContent = 'Recomputing — your latest change runs as soon as this one finishes';

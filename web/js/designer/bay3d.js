@@ -144,7 +144,7 @@ export class Bay3D {
     this.U = makeUniforms();
     // default: see-through slab so the steel, deck and studs read first. For an interior DG 11 bay the
     // mode-shape overlay always peaks at mid-bay, so it is offered as an option, not the default.
-    this.layers = { slab: true, deck: true, studs: true, labels: true, panels: false, columns: true, dims: true, xray: true, ghosts: true };
+    this.layers = { slab: true, deck: true, studs: true, labels: true, panels: false, columns: true, dims: true, xray: true, ghosts: false };
     this.floorMode = 'concrete'; // concrete | mode | accel | defl
     this.motion = 'still';       // still | vibrate | walk
     this.exag = 14;
