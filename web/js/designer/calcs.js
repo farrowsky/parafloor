@@ -241,8 +241,13 @@ export function renderChain(cap, calcInfo) {
 export function carbonSplit(cap, calcInfo) {
   const v = cap.values;
   const ecLine = (calcInfo.assignments.EC || []).slice(-1)[0]?.code || '';
-  const f = (name) => { const m = ecLine.match(new RegExp(name + '\\s*\\*\\s*([\\d.]+)')); return m ? +m[1] : null; };
-  const fSteel = f('steel_w'), fDeck = f('steel_deck_w'), fStud = f('studs_w');
+  const f = (name) => {
+    const m = ecLine.match(new RegExp(name + '\\s*\\*\\s*([\\d.]+|[A-Za-z_]\\w*)'));
+    if (!m) return null;
+    return /^[\d.]+$/.test(m[1]) ? +m[1] : (Number.isFinite(v[m[1]]) ? v[m[1]] : null);
+  };
+  // the calc map is the published cell's (literal 1.22 / 2.32 / 1.27); a what-if run captures the factors it used
+  const fSteel = v.ec_steel ?? f('steel_w'), fDeck = v.ec_deck ?? f('steel_deck_w'), fStud = v.ec_studs ?? f('studs_w');
   const kg = v.LB_TO_KG ?? LB_TO_KG;
   const conc = v.Conc_ECV;
   const parts = [

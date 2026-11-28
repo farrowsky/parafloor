@@ -116,9 +116,16 @@ class DesignRequest(BaseModel):
     camber_girder: float | None = Field(None, ge=0, le=6)    # in
     studs_infill: int | None = Field(None, ge=0, le=400)     # studs on one infill
     studs_girder: int | None = Field(None, ge=0, le=400)     # studs on one girder
+    # what-if (either mode): None = the published value
+    damping: float | None = Field(None, ge=0.005, le=0.10)   # DG 11 damping ratio, fraction of critical
+    ec_steel: float | None = Field(None, ge=0, le=10)        # kg CO2e per kg of steel shapes (published 1.22)
+    ec_deck: float | None = Field(None, ge=0, le=10)         # kg CO2e per kg of steel deck (published 2.32)
+    ec_studs: float | None = Field(None, ge=0, le=10)        # kg CO2e per kg of studs (published 1.27)
+    ec_conc: float | None = Field(None, ge=0, le=2)          # kg CO2e per kg of concrete (published 0.133 NW, 0.307 LW)
 
 
 MEMBER_FIELDS = ('camber_infill', 'camber_girder', 'studs_infill', 'studs_girder')
+WHATIF_FIELDS = ('damping', 'ec_steel', 'ec_deck', 'ec_studs', 'ec_conc')
 DECK_GAGES = (22, 20, 19, 18, 16)   # the gages in the solver's deck table (DeckData.csv)
 
 
@@ -126,11 +133,13 @@ def _normalize(req: DesignRequest) -> DesignRequest:
     """Member overrides belong to the composite member check; drop them anywhere else."""
     if req.mode != 'check' or req.system != 'composite':
         req = req.model_copy(update={k: None for k in MEMBER_FIELDS})
+    if req.system != 'composite':
+        req = req.model_copy(update={'ec_studs': None})      # the non-composite solver has no studs
     return req
 
 
 def _uses_variant(req: DesignRequest) -> bool:
-    return bool(req.num_infill or req.slab_total or req.deck_gage) or any(getattr(req, k) is not None for k in MEMBER_FIELDS)
+    return bool(req.num_infill or req.slab_total or req.deck_gage) or any(getattr(req, k) is not None for k in MEMBER_FIELDS + WHATIF_FIELDS)
 
 
 def _warnings(req: DesignRequest) -> list[str]:
@@ -155,6 +164,15 @@ def _warnings(req: DesignRequest) -> list[str]:
     if req.deck_gage:
         out.append(f'Deck gage set to {req.deck_gage} ga by the user; by default the solver picks the lightest '
                    'deck that works. The infill-count rule still reads the 22 ga row of the deck table.')
+    if req.damping is not None:
+        out.append(f'What-if: damping set to {req.damping * 100:g} % of critical by the user; the paper used the '
+                   "occupancy table's value (2 % for residences). Results differ from the published study.")
+    ef = [f'{nm} {getattr(req, k):g}' for k, nm in (('ec_steel', 'steel'), ('ec_deck', 'deck'), ('ec_studs', 'studs'),
+                                                     ('ec_conc', 'concrete')) if getattr(req, k) is not None]
+    if ef:
+        out.append(f'What-if: carbon factors set by the user ({", ".join(ef)} kg CO2e/kg) instead of the paper\'s '
+                   'Table 3. The optimizer picks members and mitigations by lowest carbon, so its choices can differ '
+                   'from the published study.')
     for k, what, unit in (('camber_infill', 'Infill camber', ' in'), ('camber_girder', 'Girder camber', ' in'),
                           ('studs_infill', 'Studs per infill', ''), ('studs_girder', 'Studs per girder', '')):
         v = getattr(req, k)

@@ -23,7 +23,11 @@ const EXAMPLES = [
   { label: '40 × 40 ft non-composite', note: 'heavy enough to pass as built', p: { system: 'noncomposite', g: 40, i: 40 } },
 ];
 const REPO = 'https://github.com/farrowsky/parafloor';
-const DEFAULTS = { system: 'composite', mode: 'optimize', g: 30, i: 30, ninf: null, slab: null, gage: null, conc: 0, deck: 3, pcc: 50, use: 3, clear: 3, fl: 200, fw: 200, is: null, gs: null, ci: null, cg: null, si: null, sg: null, view: 'best' };
+const DEFAULTS = { system: 'composite', mode: 'optimize', g: 30, i: 30, ninf: null, slab: null, gage: null, conc: 0, deck: 3, pcc: 50, use: 3, clear: 3, fl: 200, fw: 200, is: null, gs: null, ci: null, cg: null, si: null, sg: null, dmp: null, es: null, ed: null, est: null, ecc: null, view: 'best' };
+// what-if inputs: state key -> request field (either mode; null = the paper's value)
+const WHATIF = { dmp: 'damping', es: 'ec_steel', ed: 'ec_deck', est: 'ec_studs', ecc: 'ec_conc' };
+// the published values (solver cell: occupancy table damping, Table 3 factors on the EC line and Conc_ECV)
+const EC_PUB = { es: 1.22, ed: 2.32, est: 1.27, ecc: [0.133, 0.307] };
 // member-check overrides: state key -> request field (composite member check only; null = the solver's value)
 const MEMBER_OVR = { ci: 'camber_infill', cg: 'camber_girder', si: 'studs_infill', sg: 'studs_girder' };
 // most studs the solver's rib rule fits on a span (3 per rib, half-span count strictly below its maximum)
@@ -189,6 +193,21 @@ export function createDesigner(root, ctx) {
           <div class="sub-unit">width along girders limits B<sub>j</sub>; length along infills limits B<sub>g</sub></div></div>
       </details>
 
+      <details class="adv whatif" id="whatif"><summary>What-if <span class="wi-tag">changes the paper's results</span></summary>
+        <div class="sub-unit" style="margin:2px 0 10px">The paper fixed these values. Change one and the solver runs again with yours: the optimizer
+          picks members and mitigations by lowest carbon, so its choices can change. Results no longer match the published study, and every
+          result that uses them says so. Blank = the paper's value.</div>
+        <div class="field"><div class="field-label"><span>Damping ratio β${help('DG 11 damping: the fraction of critical damping in a_p/g = P_o e^(−0.35 f_n) / (β W). The solver takes it from the occupancy table (2 % for a residence with few non-structural elements). Fit-out, partitions and ceilings raise it in practice. DG 11 suggests about 1 to 5 %.')}</span><span class="hint" id="dmpV"></span></div>
+          <div class="num-box" id="dmpB"><input type="number" id="dmpN" min="0.5" max="10" step="0.5" aria-label="Damping ratio in percent of critical (blank = the occupancy table)"><span>% of critical</span></div></div>
+        <div class="field"><div class="field-label"><span>Carbon factors${help('Embodied-carbon factors in kg CO₂e per kg of material, the ones on the solver\'s EC line (Table 3 of the paper). Change them to see whether the lowest-carbon design, and the best mitigation, depend on them.')}</span><button type="button" class="link-btn" id="wiReset">Use the paper's values</button></div>
+          <table class="ovr wi-tbl">
+            <tr><td>Steel shapes</td><td><div class="num-box" id="esB"><input type="number" id="esN" min="0" max="10" step="0.01" aria-label="Steel shapes carbon factor, kg CO2e per kg (blank = 1.22)"><span>kg/kg</span></div></td></tr>
+            <tr><td>Steel deck</td><td><div class="num-box" id="edB"><input type="number" id="edN" min="0" max="10" step="0.01" aria-label="Steel deck carbon factor, kg CO2e per kg (blank = 2.32)"><span>kg/kg</span></div></td></tr>
+            <tr id="estRow"><td>Studs</td><td><div class="num-box" id="estB"><input type="number" id="estN" min="0" max="10" step="0.01" aria-label="Stud carbon factor, kg CO2e per kg (blank = 1.27)"><span>kg/kg</span></div></td></tr>
+            <tr><td id="eccL">Concrete</td><td><div class="num-box" id="eccB"><input type="number" id="eccN" min="0" max="2" step="0.001" aria-label="Concrete carbon factor, kg CO2e per kg (blank = the paper's value)"><span>kg/kg</span></div></td></tr></table>
+          <div class="sub-unit">kg CO₂e per kg of material</div></div>
+      </details>
+
 
       <div id="inWarn"></div>
       <div class="run-row">
@@ -242,6 +261,17 @@ export function createDesigner(root, ctx) {
       };
     }
     $('#ovrReset', R).onclick = () => set({ ci: null, cg: null, si: null, sg: null });
+    const WI_RANGE = { dmp: [0.5, 10, 0.1], es: [0, 10, 0.01], ed: [0, 10, 0.01], est: [0, 10, 0.01], ecc: [0, 2, 0.001] };
+    for (const k of Object.keys(WHATIF)) {
+      $(`#${k}N`, R).onchange = (e) => {
+        const raw = e.target.value.trim();
+        const v = +raw;
+        if (raw === '' || !Number.isFinite(v)) return set({ [k]: null });
+        const [lo, hi, q] = WI_RANGE[k];
+        set({ [k]: Math.min(hi, Math.max(lo, Math.round(v / q) * q)) });
+      };
+    }
+    $('#wiReset', R).onclick = () => set({ dmp: null, es: null, ed: null, est: null, ecc: null });
     $('#useOpt', R).onclick = () => {
       const st = result?.states?.best || result?.states?.initial;
       if (st?._applies) set({ is: st['Infill Sizes'], gs: st['Girder Sizes'] });
@@ -276,7 +306,19 @@ export function createDesigner(root, ctx) {
     $('#pccV', R).textContent = [25, 50, 75].includes(S.pcc) ? '' : `${S.pcc} % · outside the study`;
     $('#useSel', R).value = S.use;
     const bu = window.__msveMeta?.systems?.composite?.building_uses?.[S.use];
-    $('#useInfo', R).innerHTML = bu ? `From the solver's occupancy table: live load ${bu[3]} psf · DG 11 vibration live load ${bu[1]} psf · damping β = ${bu[4]} · tolerance ${bu[2]} %g. Damping is set by the occupancy (the published solver has no damping input).` : '';
+    $('#useInfo', R).innerHTML = bu ? `From the solver's occupancy table: live load ${bu[3]} psf · DG 11 vibration live load ${bu[1]} psf · damping β = ${bu[4]} · tolerance ${bu[2]} %g. The paper used the occupancy's damping; try another under What-if.` : '';
+    // what-if: placeholders show the paper's value; a value you set is highlighted
+    const pubWI = { dmp: bu ? +(bu[4] * 100).toFixed(2) : null, es: EC_PUB.es, ed: EC_PUB.ed, est: EC_PUB.est, ecc: EC_PUB.ecc[S.conc] };
+    for (const k of Object.keys(WHATIF)) {
+      const inp = $(`#${k}N`, R);
+      if (document.activeElement !== inp) inp.value = S[k] ?? '';
+      inp.placeholder = pubWI[k] === null ? 'paper' : `paper ${pubWI[k]}`;
+      $(`#${k}B`, R).classList.toggle('set', S[k] !== null && S[k] !== undefined);
+    }
+    $('#estRow', R).hidden = S.system !== 'composite';
+    $('#eccL', R).textContent = S.conc ? 'Lightweight concrete' : 'Normal-weight concrete';
+    $('#dmpV', R).textContent = S.dmp !== null && S.dmp !== undefined ? 'set by you' : '';
+    if (anyWhatIf()) $('#whatif', R).open = true;
     $$('#clearSeg button', R).forEach(b => b.classList.toggle('on', +b.dataset.v === S.clear));
     $('#flN', R).value = S.fl; $('#fwN', R).value = S.fw;
     $('#checkPick', R).hidden = S.mode !== 'check';
@@ -354,6 +396,7 @@ export function createDesigner(root, ctx) {
     if (nInf()) q.set('n', nInf());
     if (slabT()) q.set('sl', slabT());
     if (gageT()) q.set('ga', gageT());
+    for (const k of Object.keys(WHATIF)) if (S[k] !== null && S[k] !== undefined) q.set(k, S[k]);
     if (memberOverrides()) for (const k of Object.keys(MEMBER_OVR)) if (S[k] !== null && S[k] !== undefined) q.set(k, S[k]);
     history.replaceState(null, '', `#/designer?${q}`);
   }
@@ -377,6 +420,8 @@ export function createDesigner(root, ctx) {
     S.ninf = q.has('n') && +q.get('n') >= 1 ? Math.min(14, Math.round(+q.get('n'))) : null;
     S.slab = q.has('sl') && +q.get('sl') > 0 ? +q.get('sl') : null;
     S.gage = [22, 20, 19, 18, 16].includes(+q.get('ga')) ? +q.get('ga') : null;
+    for (const k of Object.keys(WHATIF)) S[k] = q.has(k) && q.get(k) !== '' && Number.isFinite(+q.get(k)) && +q.get(k) >= 0 ? +q.get(k) : null;
+    if (S.dmp !== null && (S.dmp < 0.5 || S.dmp > 10)) S.dmp = null;
     for (const k of Object.keys(MEMBER_OVR)) S[k] = q.has(k) && q.get(k) !== '' && Number.isFinite(+q.get(k)) && +q.get(k) >= 0 ? +q.get(k) : null;
   }
 
@@ -395,6 +440,17 @@ export function createDesigner(root, ctx) {
     const smax = window.__msveMeta?.systems?.[S.system]?.spacing_lookup?.[`${S.conc}|${S.deck}`] || 10;
     return Math.max(1, Math.ceil(S.g / smax - 1));     // the solver's rule, for display only
   }
+  // what-if values that apply to this request (either mode), as request fields
+  function whatIf() {
+    const o = {};
+    for (const [k, f] of Object.entries(WHATIF)) {
+      if (S[k] === null || S[k] === undefined) continue;
+      if (k === 'est' && S.system !== 'composite') continue;      // the non-composite solver has no studs
+      o[f] = k === 'dmp' ? +(S[k] / 100).toFixed(6) : S[k];
+    }
+    return o;
+  }
+  const anyWhatIf = () => Object.keys(whatIf()).length > 0;
   // member-check overrides that apply to this request (composite member check only)
   function memberOverrides() {
     if (S.mode !== 'check' || S.system !== 'composite') return null;
@@ -404,7 +460,7 @@ export function createDesigner(root, ctx) {
   }
   // the solver's own camber / studs for the checked pair, remembered from the last run that did not override them
   let solverMem = { key: null };
-  const memberKey = (r) => JSON.stringify([r.system, r.girder_span, r.infill_span, r.conc_type, +r.deck_type, r.percent_comp, r.building_use, r.clear_spans, r.num_infill || null, r.slab_total || null, r.deck_gage || null, r.infill_shape, r.girder_shape]);
+  const memberKey = (r) => JSON.stringify([r.system, r.girder_span, r.infill_span, r.conc_type, +r.deck_type, r.percent_comp, r.building_use, r.clear_spans, r.num_infill || null, r.slab_total || null, r.deck_gage || null, ...Object.values(WHATIF).map(f => r[f] ?? null), r.infill_shape, r.girder_shape]);
   function rememberSolver(res) {
     const v = res.captured?.check?.values;
     if (!v || res.system !== 'composite') return;
@@ -422,6 +478,7 @@ export function createDesigner(root, ctx) {
     if (nInf()) b.num_infill = nInf();
     if (slabT()) b.slab_total = slabT();
     if (gageT()) b.deck_gage = gageT();
+    Object.assign(b, whatIf());
     Object.assign(b, memberOverrides() || {});
     return b;
   }
@@ -494,7 +551,7 @@ export function createDesigner(root, ctx) {
 
   // ------------------------------------------------------------------ dataset (instant preview + validation)
   function onGrid() {
-    return !nInf() && !slabT() && !gageT() && !memberOverrides() && S.use === 3 && S.clear === 3 && S.fl === 200 && S.fw === 200 && S.g >= 10 && S.g <= 50 && S.i >= 10 && S.i <= 50 &&
+    return !nInf() && !slabT() && !gageT() && !memberOverrides() && !anyWhatIf() && S.use === 3 && S.clear === 3 && S.fl === 200 && S.fw === 200 && S.g >= 10 && S.g <= 50 && S.i >= 10 && S.i <= 50 &&
       (S.system === 'noncomposite' || [25, 50, 75].includes(S.pcc));
   }
   async function getDs(sys) { if (!ds[sys]) ds[sys] = await loadDataset(sys); return ds[sys]; }
@@ -530,14 +587,16 @@ export function createDesigner(root, ctx) {
     return r.system === S.system && r.girder_span === S.g && r.infill_span === S.i && r.conc_type === S.conc && +r.deck_type === S.deck &&
       (S.system === 'noncomposite' || r.percent_comp === S.pcc) && r.building_use === S.use && r.clear_spans === S.clear &&
       (r.num_infill || null) === (nInf() || null) && (r.slab_total || null) === (slabT() || null) && (r.deck_gage || null) === (gageT() || null) &&
-      Object.values(MEMBER_OVR).every(f => (r[f] ?? null) === ((memberOverrides() || {})[f] ?? null));
+      Object.values(MEMBER_OVR).every(f => (r[f] ?? null) === ((memberOverrides() || {})[f] ?? null)) &&
+      Object.values(WHATIF).every(f => (r[f] ?? null) === (whatIf()[f] ?? null));
   }
 
   async function matchDataset(res) {
     res._match = null;
+    res._noRow = 'grid';
     // beam count / slab depth set by the user: not the paper's method, so not compared with its dataset
     // (camber and studs apply to the checked pair only; the optimizer's states are the solver's own)
-    if (res.variant && (res.variant.infill_count || res.variant.slab_total || res.variant.deck_gage)) return;
+    if (res.variant && (res.variant.infill_count || res.variant.slab_total || res.variant.deck_gage || Object.keys(res.variant.whatif || {}).length)) { res._noRow = 'user'; return; }
     const r = res.request;
     const grid = r.building_use === 3 && r.clear_spans === 3 && r.floor_length === 200 && r.floor_width === 200 &&
       r.girder_span >= 10 && r.girder_span <= 50 && r.infill_span >= 10 && r.infill_span <= 50 &&
@@ -894,7 +953,7 @@ export function createDesigner(root, ctx) {
     if (rc) html += line(rc.n_bad === 0, `<b>${rc.n_ok}</b> solver lines re-run at this pair reproduce their values${rc.n_bad ? `, <b>${rc.n_bad}</b> differ` : ''}`);
     if (sp) html += line(sp.ok, 'carbon parts sum to the solver\'s EC');
     if (mt) html += line(mt.nOk === mt.n, `<b>${mt.nOk}/${mt.n}</b> values of the optimizer's states match the published dataset (row ${mt.row + 1})${key === 'check' ? ' — your own pair is not in the dataset' : ''}`);
-    else html += line(null, 'published dataset: these inputs are outside the paper\'s grid');
+    else html += line(null, res._noRow === 'user' ? 'published dataset: not compared, values you set change the solver\'s results' : 'published dataset: these inputs are outside the paper\'s grid');
     html += `<button class="btn btn-sm btn-ghost" data-goto-tab="valid" style="margin-top:6px">Details</button></div></div>`;
     return html;
   }
@@ -917,6 +976,8 @@ export function createDesigner(root, ctx) {
     const FX = (t) => `<span class="src fx">${t}</span>`;
     const userStuds = mo.studs_infill !== undefined || mo.studs_girder !== undefined;
     const userCamber = mo.camber_infill !== undefined || mo.camber_girder !== undefined;
+    const wi = result.variant?.whatif || {};
+    const wiEc = ['ec_steel', 'ec_deck', 'ec_studs', 'ec_conc_override'].some(f => wi[f] !== undefined);
     const rows = [
       ['Infill spacing', `${fmt(v.infill_spacing, 3)} ft (${v.NumInfill} interior infills)`,
         nInf() ? IN('Beams between girders (set by you)')
@@ -932,8 +993,10 @@ export function createDesigner(root, ctx) {
         IN(`Occupancy (${esc(useName)} → LL ${v.LL} psf)`) + ' ' + FX('SDL, construction LL and load combinations fixed in the code')],
       ['Construction', comp ? `unshored: bare steel carries the wet concrete; camber ${userCamber ? `infill ${fmt(v.camber_II, 2)} in${mine('camber_infill')}, girder ${fmt(v.camber_IG, 2)} in${mine('camber_girder')}` : '0.8 × construction deflection (¼ in steps, spans ≥ 24 ft)'}` : 'non-composite beams; deck braces the infill top flange',
         comp && userCamber ? IN('Camber and studs (Custom design)') : FX(comp ? 'camber rule fixed in the code; set your own in Custom design' : 'fixed in the code')],
-      ['Vibration (DG 11)', `vibration LL ${v.live_load_vibrations} psf + ${fmt(v.dead_load, 0)} psf; β = ${v.DR}; limit ${v.tolerance_limit} %g; W<sub>j</sub> × 1.5 (continuous infills)`,
-        IN(`Occupancy (vibration LL, β, limit from the DG 11 table)`) + ' ' + FX(`${fmt(v.dead_load, 0)} psf vibration dead load and W<sub>j</sub> × 1.5 fixed in the code`)],
+      ['Vibration (DG 11)', `vibration LL ${v.live_load_vibrations} psf + ${fmt(v.dead_load, 0)} psf; β = ${fmt(v.damping_ratio ?? v.DR, 4)}${wi.damping_override !== undefined ? ' <b style="color:var(--warn)">(set by you)</b>' : ''}; limit ${v.tolerance_limit} %g; W<sub>j</sub> × 1.5 (continuous infills)`,
+        IN(`Occupancy (vibration LL${wi.damping_override !== undefined ? ', limit' : ', β, limit'} from the DG 11 table)`) + (wi.damping_override !== undefined ? ' ' + IN('Damping ratio (What-if)') : '') + ' ' + FX(`${fmt(v.dead_load, 0)} psf vibration dead load and W<sub>j</sub> × 1.5 fixed in the code`)],
+      ['Embodied carbon', `kg CO₂e/kg: steel ${fmt(v.ec_steel ?? EC_PUB.es, 3)}, deck ${fmt(v.ec_deck ?? EC_PUB.ed, 3)}${comp ? `, studs ${fmt(v.ec_studs ?? EC_PUB.est, 3)}` : ''}, ${lw ? 'LWC' : 'NWC'} ${fmt(v.Conc_ECV, 3)}`,
+        wiEc ? IN('Carbon factors (What-if)') : FX('Table 3 factors fixed in the code; try others under What-if')],
     ].filter(Boolean);
     const body = `<table>${rows.map(([a, b, src]) => `<tr><td>${a}</td><td>${b}<div class="src-row">${src}</div></td></tr>`).join('')}</table>
       <div class="tiny muted" style="margin-top:6px">Loads come from the occupancy, through the published solver's own table (as in the paper), not from free load inputs.</div>`;
@@ -1204,7 +1267,7 @@ export function createDesigner(root, ctx) {
     html += card(3, 'The carbon adds up', 'The embodied-carbon take-off is split into its parts (steel, deck, concrete, studs) using the factors on the solver\'s own EC line, and the parts must add up to the solver\'s total.',
       sp.ok, sp.ok ? `Parts sum to the solver's ${fmt(sp.ec, 1)} kg CO₂e per bay` : 'The parts do not sum to the solver\'s EC', d3);
     html += card(4, 'Same as the published study', 'The study published 40,344 designs. Where these inputs are one of them, the tool\'s members, peak acceleration, frequency, carbon and studs for every design state must equal the published row.',
-      mt ? mt.nOk === mt.n : null, mt ? `<b>${mt.nOk} of ${mt.n}</b> values match published row ${mt.row + 1}` : 'These inputs are outside the published grid (residential, 10–50 ft spans in 1 ft steps, 25 / 50 / 75 % composite, deck over 3 spans, 200 × 200 ft floor), so there is no row to compare.', d4);
+      mt ? mt.nOk === mt.n : null, mt ? `<b>${mt.nOk} of ${mt.n}</b> values match published row ${mt.row + 1}` : (res._noRow === 'user' ? 'Not compared: values you set (beam count, slab, gauge or What-if) change what the solver computes, so no published row is the same design.' : 'These inputs are outside the published grid (residential, 10–50 ft spans in 1 ft steps, 25 / 50 / 75 % composite, deck over 3 spans, 200 × 200 ft floor), so there is no row to compare.'), d4);
     html += card(5, 'Checked against the thesis hand calcs', 'The two worked bays and ten spot checks in the thesis appendix (pp. 158–196), done by hand, were run through this tool with the same members. This applies to the tool as a whole, not only this design.',
       true, '<b>361 of 365</b> hand-calculated values match to the digits shown; the other 4 are slips in the hand calcs themselves. <a href="https://github.com/farrowsky/parafloor/blob/main/docs/HAND_CALCS.md" target="_blank" rel="noopener">Value-by-value comparison</a>', '');
     html += `<h4 style="margin:16px 0 6px">Provenance</h4><table class="prov-table"><tr><td>Solver</td><td><code>${esc(res.engine.notebook)}</code> (MS-Vibration-Code release), code cells up to <code>sizer_and_calc</code>, ${res.variant ? `run with one-line overrides for the values you set: ${ovr}` : 'run verbatim'}</td></tr>

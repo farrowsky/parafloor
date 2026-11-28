@@ -108,9 +108,22 @@ KNOWN_REPORTING_QUIRKS = {
 #                           before the solver picks the lightest deck that passes its checks
 #   deck_gage_override   -- deck gage (22, 20, 19, 18 or 16): the deck table is filtered to rows of that
 #                           gage in the same way (the infill-count rule, which reads the 22 ga row, is kept)
+#   damping_override     -- DG 11 damping ratio (fraction of critical) instead of the occupancy table's value
+#   ec_steel, ec_deck, ec_studs -- embodied-carbon factors (kg CO2e/kg) in the EC line, named so the line still
+#                           reads as the published one; their defaults are the published 1.22, 2.32 and 1.27
+#   ec_conc_override     -- concrete factor (kg CO2e/kg) instead of the published 0.133 (NW) or 0.307 (LW)
+# The factors also steer the optimizer: every state picks its pair by lowest EC, so new factors can change the
+# members, the mitigation path and the best method, exactly as they would in the published solver.
 VARIANT_PATCHES = {
     'user': [
-        ('floor_width, ):', 'floor_width, num_infill_override=None, slab_total_override=None, deck_gage_override=None, ):'),
+        ('floor_width, ):', 'floor_width, num_infill_override=None, slab_total_override=None, deck_gage_override=None, '
+                            'damping_override=None, ec_steel=1.22, ec_deck=2.32, ec_studs=1.27, ec_conc_override=None, ):'),
+        ('        damping_ratio = DR\n',
+         '        damping_ratio = DR if damping_override is None else float(damping_override)\n'),
+        ('            Conc_ECV = 0.133 #Concrete Embodied Carbon Value\n',
+         '            Conc_ECV = 0.133 if ec_conc_override is None else float(ec_conc_override) #Concrete Embodied Carbon Value\n'),
+        ('            Conc_ECV = 0.307 #Concrete Embodied Carbon Value\n',
+         '            Conc_ECV = 0.307 if ec_conc_override is None else float(ec_conc_override) #Concrete Embodied Carbon Value\n'),
         ('        NumInfill = max(1, ms.ceil(NumInfill_unrounded))\n',
          '        NumInfill = max(1, ms.ceil(NumInfill_unrounded)) if num_infill_override is None else int(num_infill_override)\n'),
         ('        Deck_Check = Conc_Type_Check & Deck_Type_Check & Span_Check & Load_Check\n',
@@ -130,8 +143,8 @@ VARIANT_PATCHES = {
 #       half span x Qn, capped at V', and the member needs at least 25 % composite action.
 _FIT = '(max_studs_half_{m} > float(studs_{m}_override) / 2)'
 COMPOSITE_USER_PATCHES = [
-    ('deck_gage_override=None, ):',
-     'deck_gage_override=None, camber_II_override=None, camber_IG_override=None, '
+    ('ec_conc_override=None, ):',
+     'ec_conc_override=None, camber_II_override=None, camber_IG_override=None, '
      'studs_II_override=None, studs_IG_override=None, ):'),
 ] + [p for m in ('II', 'IG') for p in (
     (f'        req_studs_{m} = np.ceil(req_studs_half_filter_{m} * 2)\n',
@@ -156,6 +169,16 @@ COMPOSITE_USER_PATCHES = [
      '        camber_IG = np.minimum(np.where(camber_check_IG, np.round(0.8 * DEF_Con_IG / 0.25) * 0.25, 0), 4) '
      'if camber_IG_override is None else np.full_like(DEF_Con_IG, float(camber_IG_override))'),
 ]
+# The EC line with the factors named (ec_steel / ec_deck / ec_studs, defaulting to the published values).
+EC_LINE_PATCHES = {
+    'composite': [(
+        '        EC = (steel_w * 1.22 + steel_deck_w * 2.32 + studs_w * 1.27 + conc_w * Conc_ECV) * LB_TO_KG #kgCO2e\n',
+        '        EC = (steel_w * ec_steel + steel_deck_w * ec_deck + studs_w * ec_studs + conc_w * Conc_ECV) * LB_TO_KG #kgCO2e\n')],
+    'noncomposite': [(
+        '        EC = (steel_w * 1.22 + steel_deck_w * 2.32 + conc_w * Conc_ECV) * LB_TO_KG #kgCO2e\n',
+        '        EC = (steel_w * ec_steel + steel_deck_w * ec_deck + conc_w * Conc_ECV) * LB_TO_KG #kgCO2e\n')],
+}
+WHATIF = ('damping_override', 'ec_steel', 'ec_deck', 'ec_studs', 'ec_conc_override')
 MEMBER_OVERRIDES = ('camber_II_override', 'camber_IG_override', 'studs_II_override', 'studs_IG_override')
 
 
@@ -470,7 +493,7 @@ class PaperEngine:
         self.prelude = '\n'.join(cells[:-1])
         self.source_sha256 = sha256_text(self.source)        # hash of the PUBLISHED cell
         if variant:
-            patches = VARIANT_PATCHES[variant] + (COMPOSITE_USER_PATCHES if variant == 'user' and self.composite else [])
+            patches = VARIANT_PATCHES[variant] + (EC_LINE_PATCHES[system] if variant == 'user' else [])                 + (COMPOSITE_USER_PATCHES if variant == 'user' and self.composite else [])
             for a, b in patches:
                 assert self.source.count(a) == 1, (variant, a)
                 self.source = self.source.replace(a, b)
@@ -511,6 +534,12 @@ class PaperEngine:
             kw['num_infill_override'] = int(p['num_infill']) if p.get('num_infill') else None
             kw['slab_total_override'] = float(p['slab_total']) if p.get('slab_total') else None
             kw['deck_gage_override'] = int(p['deck_gage']) if p.get('deck_gage') else None
+            # what-if: damping and carbon factors (left out = the published value)
+            kw['damping_override'] = float(p['damping']) if p.get('damping') is not None else None
+            for k in ('ec_steel', 'ec_deck', 'ec_studs'):
+                if p.get(k) is not None:
+                    kw[k] = float(p[k])
+            kw['ec_conc_override'] = float(p['ec_conc']) if p.get('ec_conc') is not None else None
             if self.composite:
                 for k, src, cast in (('camber_II_override', 'camber_infill', float), ('camber_IG_override', 'camber_girder', float),
                                      ('studs_II_override', 'studs_infill', int), ('studs_IG_override', 'studs_girder', int)):
@@ -792,6 +821,7 @@ class PaperEngine:
                 'slab_total': kw.get('slab_total_override'),
                 'deck_gage': kw.get('deck_gage_override'),
                 'member': {k: kw.get(k) for k in MEMBER_OVERRIDES if kw.get(k) is not None},
+                'whatif': {k: kw.get(k) for k in WHATIF if kw.get(k) is not None},
                 'note': 'Set by the user instead of by the solver: '
                         + ', '.join(x for x in [
                             f"{kw.get('num_infill_override')} interior infills" if kw.get('num_infill_override') else '',
@@ -801,6 +831,11 @@ class PaperEngine:
                             f"girder camber {kw['camber_IG_override']:g} in" if kw.get('camber_IG_override') is not None else '',
                             f"{kw['studs_II_override']} studs per infill" if kw.get('studs_II_override') is not None else '',
                             f"{kw['studs_IG_override']} studs per girder" if kw.get('studs_IG_override') is not None else '',
+                            f"damping {kw['damping_override'] * 100:g} % of critical" if kw.get('damping_override') is not None else '',
+                            f"steel carbon factor {kw['ec_steel']:g} kg CO2e/kg" if 'ec_steel' in kw else '',
+                            f"deck carbon factor {kw['ec_deck']:g} kg CO2e/kg" if 'ec_deck' in kw else '',
+                            f"stud carbon factor {kw['ec_studs']:g} kg CO2e/kg" if 'ec_studs' in kw and self.composite else '',
+                            f"concrete carbon factor {kw['ec_conc_override']:g} kg CO2e/kg" if kw.get('ec_conc_override') is not None else '',
                         ] if x)
                         + '. Uses a copy of the published solver with one-line overrides (identical to it when not set); '
                           'everything else follows the published solver.'}

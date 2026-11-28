@@ -165,6 +165,40 @@ def test_user_overrides_apply_and_validate(system):
             assert cap['validation']['all_ok']
 
 
+# what-if: damping and carbon factors (both modes, both systems)
+@pytest.mark.parametrize('system', ['composite', 'noncomposite'])
+def test_whatif_published_values_change_nothing(system):
+    """The variant with the published damping and Table 3 factors written out equals the published solver."""
+    dr = {'composite': 0.02, 'noncomposite': 0.02}[system]
+    base = eng.get_engine(system).design(BASE, capture=False)
+    user = eng.get_engine(system, 'user').design(dict(BASE, damping=dr, ec_steel=1.22, ec_deck=2.32, ec_studs=1.27,
+                                                      ec_conc=0.133), capture=False)
+    assert base['condition_class'] == user['condition_class']
+    for key in STATES:
+        a, b = base['states'][key], user['states'][key]
+        assert a['_applies'] == b['_applies']
+        if a['_applies']:
+            assert (a['Infill Sizes'], a['Girder Sizes']) == (b['Infill Sizes'], b['Girder Sizes'])
+            assert a['Peak Acceleration'] == b['Peak Acceleration']
+            assert a['Embodied Carbon Scaled'] == b['Embodied Carbon Scaled']
+
+
+@pytest.mark.parametrize('system', ['composite', 'noncomposite'])
+def test_whatif_applies_and_validates(system):
+    out = eng.get_engine(system, 'user').design(dict(BASE, damping=0.03, ec_steel=2.0, ec_conc=0.2))
+    assert out['ok'] and out['variant']['whatif'] == {'damping_override': 0.03, 'ec_steel': 2.0, 'ec_conc_override': 0.2}
+    for cap in out['captured'].values():
+        v = cap['values']
+        assert v['damping_ratio'] == 0.03 and v['ec_steel'] == 2.0 and v['Conc_ECV'] == 0.2
+        # the EC identity with the user's factors
+        studs = v.get('studs_w', 0) * v.get('ec_studs', 0)
+        assert math.isclose(v['EC'], (v['steel_w'] * 2.0 + v['steel_deck_w'] * v['ec_deck'] + studs + v['conc_w'] * 0.2)
+                            * v['LB_TO_KG'], rel_tol=1e-12)
+        assert cap['recheck']['n_bad'] == 0
+        if 'validation' in cap:
+            assert cap['validation']['all_ok']
+
+
 # member check: camber and studs set by the user (composite)
 PAIR = dict(infill_shape='W16X26', girder_shape='W24X55')
 
