@@ -144,7 +144,7 @@ export class Bay3D {
     this.U = makeUniforms();
     // default: see-through slab so the steel, deck and studs read first. For an interior DG 11 bay the
     // mode-shape overlay always peaks at mid-bay, so it is offered as an option, not the default.
-    this.layers = { slab: true, deck: true, studs: true, labels: true, panels: false, columns: true, dims: true, xray: true };
+    this.layers = { slab: true, deck: true, studs: true, labels: true, panels: false, columns: true, dims: true, xray: true, ghosts: true };
     this.floorMode = 'concrete'; // concrete | mode | accel | defl
     this.motion = 'still';       // still | vibrate | walk
     this.exag = 14;
@@ -576,6 +576,12 @@ export class Bay3D {
     this.panels.visible = this.layers.panels;
     G.add(this.panels);
 
+    // ---- the eight neighbouring bays, ghosted: DG 11 treats this as an interior bay of a continuous floor ----
+    this.ghosts = new THREE.Group();
+    this._ghosts(m, top, gd, id, colTop, colBot);
+    this.ghosts.visible = this.layers.ghosts;
+    G.add(this.ghosts);
+
     // ---- dimensions ----
     this.dims = new THREE.Group();
     this._dims(m, top, gd);
@@ -681,23 +687,46 @@ export class Bay3D {
     this.studCount = count;
   }
 
+  // Ghosted neighbours: the same framing repeated in the eight surrounding bays (slab plates, girders, infills and
+  // columns as translucent boxes). Context only: DG 11's panel widths B_j and B_g reach into these bays.
+  _ghosts(m, top, gd, id, colTop, colBot) {
+    const Lg = m.Lg, Lj = m.Lj, N = m.N, s = m.s;
+    const clip = [this.clipPlane];
+    const steel = new THREE.MeshBasicMaterial({ color: 0x9fb2c6, transparent: true, opacity: 0.16, depthWrite: false, clippingPlanes: clip });
+    const slab = new THREE.MeshBasicMaterial({ color: 0x9fb2c6, transparent: true, opacity: 0.05, depthWrite: false, side: THREE.DoubleSide, clippingPlanes: clip });
+    const edge = new THREE.LineBasicMaterial({ color: 0x9fb2c6, transparent: true, opacity: 0.35, clippingPlanes: clip });
+    const gD = gd.d * IN, gB = gd.bf * IN, iD = id.d * IN, iB = id.bf * IN;
+    const box = (sx, sy, sz, x, y, z) => {
+      const b = new THREE.Mesh(new THREE.BoxGeometry(sx, sy, sz), steel);
+      b.position.set(x, y, z);
+      this.ghosts.add(b);
+    };
+    const outline = [];
+    for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) {
+      if (!i && !j) continue;
+      const x0 = i * Lg, z0 = j * Lj;
+      const p = new THREE.Mesh(new THREE.PlaneGeometry(Lg, Lj), slab);
+      p.rotation.x = -PI / 2;
+      p.position.set(x0 + Lg / 2, top, z0 + Lj / 2);
+      this.ghosts.add(p);
+      outline.push([x0, z0, x0 + Lg, z0], [x0 + Lg, z0, x0 + Lg, z0 + Lj], [x0 + Lg, z0 + Lj, x0, z0 + Lj], [x0, z0 + Lj, x0, z0]);
+      // girders along x on this bay's lower edge (and the far edge of the top row); the bay's own are real
+      for (const z of j === 1 ? [z0, z0 + Lj] : [z0]) if (!(i === 0 && (z === 0 || z === Lj))) box(Lg, gD, gB, x0 + Lg / 2, -gD / 2, z);
+      // infills along z: the column line and the interior infills (the far column line on the right-hand column)
+      for (let k = 0; k <= N + (i === 1 ? 1 : 0); k++) box(iB, iD, Lj, x0 + k * s, -iD / 2, z0 + Lj / 2);
+    }
+    for (let a = -1; a <= 2; a++) for (let b = -1; b <= 2; b++) {
+      if ((a === 0 || a === 1) && (b === 0 || b === 1)) continue;        // the bay's own four columns are drawn for real
+      box(14 * IN, colTop + colBot, 14.5 * IN, a * Lg, (colTop - colBot) / 2, b * Lj);
+    }
+    const pts = outline.flatMap(([ax, az, bx, bz]) => [new THREE.Vector3(ax, top + 0.01, az), new THREE.Vector3(bx, top + 0.01, bz)]);
+    this.ghosts.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(pts), edge));
+    this._label(new THREE.Vector3(-Lg * 0.5, top + 0.2, -Lj * 0.5), 'adjacent bay <small>· context, not designed</small>', 'dim', this.ghosts);
+  }
+
   _panels(m, top) {
     const vib = m.vib || {};
     const Lg = m.Lg, Lj = m.Lj;
-    // neighbouring bays as a translucent plate with column lines (context)
-    const ext = 1;
-    const plate = new THREE.Mesh(new THREE.PlaneGeometry(Lg * (2 * ext + 1), Lj * (2 * ext + 1)),
-      new THREE.MeshBasicMaterial({ color: 0x85c1e9, transparent: true, opacity: 0.04, depthWrite: false, side: THREE.DoubleSide }));
-    plate.rotation.x = -PI / 2;
-    plate.position.set(Lg / 2, top - 0.01, Lj / 2);
-    this.panels.add(plate);
-    const lines = [];
-    for (let k = -ext; k <= ext + 1; k++) {
-      lines.push(new THREE.Vector3(k * Lg, top, -ext * Lj), new THREE.Vector3(k * Lg, top, (ext + 1) * Lj));
-      lines.push(new THREE.Vector3(-ext * Lg, top, k * Lj), new THREE.Vector3((ext + 1) * Lg, top, k * Lj));
-    }
-    const lg = new THREE.BufferGeometry().setFromPoints(lines);
-    this.panels.add(new THREE.LineSegments(lg, new THREE.LineBasicMaterial({ color: 0x85c1e9, transparent: true, opacity: 0.25 })));
     const rect = (w, l, color, cx, cz) => {
       const g = new THREE.Group();
       const fill = new THREE.Mesh(new THREE.PlaneGeometry(w, l), new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.10, depthWrite: false, side: THREE.DoubleSide }));
@@ -783,6 +812,7 @@ export class Bay3D {
     if (this.studs) this.studs.visible = L.studs;
     if (this.panels) this.panels.visible = L.panels;
     if (this.columns) this.columns.visible = L.columns;
+    if (this.ghosts) this.ghosts.visible = L.ghosts;
     if (this.dims) this.dims.visible = L.dims;
     const x = L.xray;
     this.mat.conc.transparent = x; this.mat.conc.opacity = x ? 0.15 : 1; this.mat.conc.depthWrite = !x;
