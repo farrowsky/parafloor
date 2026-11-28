@@ -56,6 +56,7 @@ export function createDesigner(root, ctx) {
         <div class="vp-bottom" id="vpBottom"></div>
         <div class="vp-overlay" id="vpOverlay"></div>
         <div class="vp-msg" id="vpMsg" hidden></div>
+        <div class="vp-prev" id="vpPrev" hidden></div>
       </div>
       <div class="state-strip" id="vpStates" hidden></div>
     </div>
@@ -522,6 +523,7 @@ export function createDesigner(root, ctx) {
       if (my !== reqId) return;
       res._clientMs = performance.now() - t0;
       result = res;
+      stepView = null;
       if (res.ok) {
         rememberSolver(res);
         if (S.mode === 'check') S.view = 'check';
@@ -664,10 +666,8 @@ export function createDesigner(root, ctx) {
     renderStates();
     renderAnalysis();
     const k = sel();
-    if (result?.ok && k && shapes) {
-      const m = modelFor(result, k);
-      if (m && m.infill.dims && m.girder.dims) { bay.setModel(m); shownBay = { g: result.request.girder_span, i: result.request.infill_span }; }
-    }
+    if (stepView && stepView.key !== k) stepView = null;
+    if (result?.ok && k && shapes) setBayModel(k);
     // no design: say that the model on screen belongs to earlier inputs
     const noDesign = !!result && !result.ok;
     vp.classList.toggle('no-design', noDesign);
@@ -676,6 +676,56 @@ export function createDesigner(root, ctx) {
     if (noDesign) vm.innerHTML = `<b>No design for these inputs</b><span>${shownBay ? `The bay drawn is the last one that solved (L<sub>g</sub> ${shownBay.g} × L<sub>j</sub> ${shownBay.i} ft), not these inputs.` : 'Nothing to draw.'}</span>`;
   }
   let shownBay = null;
+
+  // ------------------------------------------------------------------ 3D model: what changed, and path-step previews
+  // stepView = { key, i }: step i (1-based) of a mitigation path, shown before its last step. The solver keeps only the
+  // members, topping, a_p, f_n and EC of an intermediate step, so the preview draws members and topping only.
+  let stepView = null, floorBeforePreview = null;
+  const PATHS = ['infill', 'girder', 'conc'];
+  const pathOf = (k) => (PATHS.includes(k) ? result?.states?.[k]?._path || [] : []);
+  function changedFrom(res, k, m) {
+    const ref = S.mode === 'check' ? 'check' : 'initial';
+    if (k === ref || !res.captured?.[ref]) return null;
+    const r = modelFor(res, ref);
+    if (!r) return null;
+    return { infill: r.infill.name !== m.infill.name ? r.infill.name : null, girder: r.girder.name !== m.girder.name ? r.girder.name : null,
+      add: (m.add || 0) > (r.add || 0) + 1e-9 };
+  }
+  function previewModel(res, k, i) {
+    const row = pathOf(k)[i - 1], base = modelFor(res, k);
+    if (!row || !base) return null;
+    const mem = (mm, name) => ({ ...mm, name, dims: shapes.byName[name], studs: 0, camber: 0 });
+    return { ...base, infill: mem(base.infill, row['Infill Sizes']), girder: mem(base.girder, row['Girder Sizes']),
+      add: row['Additional Topping'] || 0, vib: null, preview: true };
+  }
+  function setBayModel(k) {
+    const n = pathOf(k).length;
+    const step = stepView && stepView.key === k && stepView.i < n ? stepView.i : null;
+    const m = step ? previewModel(result, k, step) : modelFor(result, k);
+    if (!m || !m.infill.dims || !m.girder.dims) return;
+    m.changed = changedFrom(result, k, m);
+    // a preview has no captured vibration values: plain concrete, no motion, until it ends
+    if (step && floorBeforePreview === null) {
+      floorBeforePreview = { floor: bay.floorMode, motion: bay.motion };
+      bay.setFloorMode('concrete'); bay.setMotion('still');
+    } else if (!step && floorBeforePreview) {
+      bay.setFloorMode(floorBeforePreview.floor); bay.setMotion(floorBeforePreview.motion);
+      floorBeforePreview = null;
+    }
+    bay.setModel(m, { animateIn: !step });
+    shownBay = { g: result.request.girder_span, i: result.request.infill_span };
+    const tag = $('#vpPrev', root);
+    tag.hidden = !step;
+    if (step) tag.innerHTML = `<b>Preview · ${esc(STATE_SHORT[k])}, step ${step} of ${n}</b><span>Members and topping only: the solver keeps studs, camber and the vibration values for the path's final design.</span>`;
+  }
+  function setStep(i) {
+    const k = sel(), n = pathOf(k).length;
+    if (!n) return;
+    i = Math.max(1, Math.min(n, i));
+    stepView = i === n ? null : { key: k, i };
+    setBayModel(k);
+    renderTools(); renderHud(); renderStates();
+  }
 
   // the verdict pill: vibration alone can pass while a strength or deflection check fails (Custom design)
   function verdictPill(pass, structural) {
@@ -1025,6 +1075,8 @@ export function createDesigner(root, ctx) {
     $$('[data-motion]', tb).forEach(b => b.onclick = () => { bay.setMotion(b.dataset.motion); walk = null; renderTools(); renderHud(); });
     $$('[data-view]', tb).forEach(b => b.onclick = () => { bay.setView(b.dataset.view); renderTools(); });
     $$('[data-layer]', tb).forEach(b => b.onclick = () => { bay.setLayer(b.dataset.layer, !bay.layers[b.dataset.layer]); renderTools(); });
+    // a path-step preview has no captured vibration values: no overlays or motion until it ends
+    if (stepView) $$('[data-floor], [data-motion]', tb).forEach(b => { b.disabled = true; b.title = 'Not available in a step preview: the solver keeps vibration values only for the path\'s final design'; });
 
     $('#vpBottom', root).innerHTML = `
       <label class="vp-slider" title="Visual exaggeration of the DG 11 deflection">Deflection ×<input type="range" id="exSl" min="0" max="60" step="1" value="${bay.exag}"><b id="exV">${bay.exag}</b></label>
@@ -1047,6 +1099,7 @@ export function createDesigner(root, ctx) {
   const viewable = (k) => !!(result?.ok && result.captured?.[k] && stateSummary(result, k).applies);
   function showState(k) {
     if (!viewable(k) || k === S.view) return;
+    stepView = null;
     S.view = k; writeHash(); renderAll();
   }
   function stepState(dir) {
@@ -1096,12 +1149,30 @@ export function createDesigner(root, ctx) {
       delta = `${same.length ? `<span class="muted">= ${same.map(p => NAME[p]).join(', ')} ·</span> ` : ''}${mem('infill', r0.infill, cur.infill)} · ${mem('girder', r0.girder, cur.girder)}${cur.add ? ` · <b>+${cur.add}" topping</b>` : ''}
         · a<sub>p</sub> ${fmtFixed(r0.pa, 3)} → <b style="color:${cur.pa <= limit ? 'var(--pass)' : 'var(--fail)'}">${fmtFixed(cur.pa, 3)} %g</b>${dEc === null ? '' : ` · carbon <b>${dEc >= 0 ? '+' : ''}${fmtFixed(dEc, 1)} %</b>`}`;
     }
+    const path = pathOf(key), n = path.length;
+    const stepI = stepView && stepView.key === key ? stepView.i : n;
+    if (n > 1 && stepI < n) {
+      const row = path[stepI - 1], e = ecFromSolver(row['Embodied Carbon Scaled']), r0 = stateSummary(res, ref);
+      const mem = (lab, x0, x1) => x0 === x1 ? `<span class="muted">${lab} same</span>` : `${lab} <b class="mono">${esc(x0)} → ${esc(x1)}</b>`;
+      delta = `<b>Step ${stepI} of ${n}:</b> ${mem('infill', r0.infill, row['Infill Sizes'])} · ${mem('girder', r0.girder, row['Girder Sizes'])}${row['Additional Topping'] ? ` · <b>+${fmt(row['Additional Topping'], 2)}" topping</b>` : ''}
+        · a<sub>p</sub> <b style="color:${row['Peak Acceleration'] <= limit ? 'var(--pass)' : 'var(--fail)'}">${fmtFixed(row['Peak Acceleration'], 3)} %g</b> · f<sub>n</sub> ${fmtFixed(row['Fundamental Frequency'], 2)} Hz · ${fmtFixed(e.v, 2)} ${e.u}`;
+    }
+    const steps = n > 1 ? `<div class="vs-steps" title="Step through the path: the members and topping at each step (keys [ and ])">
+        <span class="muted">Steps</span><button type="button" id="stPrev" aria-label="Previous step">◂</button>
+        <input type="range" id="stR" min="1" max="${n}" value="${stepI}" aria-label="Step along ${esc(STATE_SHORT[key])}">
+        <button type="button" id="stNext" aria-label="Next step">▸</button><span class="vs-stl">${stepI} / ${n}${stepI === n ? ' · final' : ''}</span></div>` : '';
     el.innerHTML = `<div class="vs-row">
         <button class="vs-swap" id="vsSwap" title="Swap between ${NAME[a]} and Best (key B)" aria-label="Swap between ${NAME[a]} and Best">⇄</button>
         <div class="vs-seg" role="group" aria-label="Design state">${chip(a)}<span class="vs-sep" title="Each mitigation path starts from the initial design">${paths.map(chip).join('')}</span>${chip(b)}</div>
       </div>
+      ${steps}
       <div class="vs-delta">${delta}</div>`;
     $$('[data-vs]', el).forEach(btn => btn.onclick = () => showState(btn.dataset.vs));
+    if (steps) {
+      $('#stR', el).oninput = (e) => setStep(+e.target.value);
+      $('#stPrev', el).onclick = () => setStep(stepI - 1);
+      $('#stNext', el).onclick = () => setStep(stepI + 1);
+    }
     $('#vsSwap', el).onclick = swapState;
   }
   // ← / → step through the design states, B swaps the two ends (not while typing in an input)
@@ -1110,12 +1181,25 @@ export function createDesigner(root, ctx) {
     if (e.target.closest?.('input, textarea, select, [contenteditable], dialog[open]')) return;
     if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') { stepState(e.key === 'ArrowRight' ? 1 : -1); e.preventDefault(); }
     else if (e.key === 'b' || e.key === 'B') swapState();
+    else if ((e.key === '[' || e.key === ']') && pathOf(sel()).length > 1) {
+      const n = pathOf(sel()).length, cur = stepView && stepView.key === sel() ? stepView.i : n;
+      setStep(cur + (e.key === ']' ? 1 : -1));
+    }
   });
 
   function renderHud() {
     const hud = $('#vpHud', root);
     const k = sel();
     if (!result?.ok || !k) { hud.innerHTML = ''; return; }
+    if (stepView && stepView.key === k) {
+      const row = pathOf(k)[stepView.i - 1], lim = result.captured[k].values.tolerance_limit ?? 0.5, e = ecFromSolver(row['Embodied Carbon Scaled']);
+      hud.innerHTML = `<div class="hud-card"><div class="hud-title">Step ${stepView.i} of ${pathOf(k).length} · DG 11</div>
+        <div class="hud-big" style="color:${row['Peak Acceleration'] <= lim ? '#A3B376' : '#E57373'}">${fmtFixed(row['Peak Acceleration'], 3)} %g</div>
+        <div class="hud-row"><span>limit</span><b>${lim} %g</b></div>
+        <div class="hud-row"><span>f<sub>n</sub></span><b>${fmtFixed(row['Fundamental Frequency'], 2)} Hz</b></div>
+        <div class="hud-row"><span>carbon</span><b>${fmtFixed(e.v, 2)} ${e.u}</b></div></div>`;
+      return;
+    }
     const v = result.captured[k].values;
     const lim = v.tolerance_limit ?? 0.5, ap = v.peak_acceleration;
     const mode = bay.floorMode;

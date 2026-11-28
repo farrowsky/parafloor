@@ -554,6 +554,15 @@ export class Bay3D {
       f.position.z = z;
       this.slab.add(f);
     }
+    this.addBand = null;
+    if (m.changed?.add && m.add > 0) {
+      const band = new THREE.Mesh(new THREE.BoxGeometry(Lg, m.add * IN, Lj), new THREE.MeshBasicMaterial({
+        color: 0xe57373, transparent: true, opacity: 0.3, depthWrite: false, clippingPlanes: [this.clipPlane] }));
+      band.position.set(Lg / 2, top - m.add * IN / 2, Lj / 2);
+      band.visible = this.motion === 'still';
+      this.addBand = band;
+      this.slab.add(band);
+    }
     const fg = new THREE.PlaneGeometry(Lg, Lj, Math.ceil(Lg * 3), Math.ceil(Lj * 3));
     fg.rotateX(-PI / 2);
     fg.translate(Lg / 2, top, Lj / 2);
@@ -566,7 +575,7 @@ export class Bay3D {
 
     // ---- studs ----
     this.studs = new THREE.Group();
-    if (m.composite) this._studs(m, xs, webFace, copeLen, colHalfX, colHalfZ, gLen);
+    if (m.composite && !m.preview) this._studs(m, xs, webFace, copeLen, colHalfX, colHalfZ, gLen);
     this.studs.visible = this.layers.studs;
     G.add(this.studs);
 
@@ -598,9 +607,16 @@ export class Bay3D {
       return ` <small>[${mm.studs} studs${per}${short}]</small>`;
     };
     const camTxt = (mm) => mm.camber ? ` <small>c = ${mm.camber}"</small>` : '';
-    this._label(new THREE.Vector3(Lg * 0.62, top + 0.2, 0), `<span style="color:#FCAE2E">●</span> Girder ${m.girder.name}${studTxt(m.girder, true)}${camTxt(m.girder)}`, 'girder');
-    this._label(new THREE.Vector3(mid, top + 0.2, Lj * 0.5), `<span style="color:#85C1E9">●</span> Infill ${m.infill.name}${studTxt(m.infill)}${camTxt(m.infill)}`, 'infill');
-    this._label(new THREE.Vector3(Lg * 0.18, top + 0.2, Lj * 0.85), `${m.deckLabel || hr + '" deck'} <small>· ${fmt2(hr + m.tc + (m.add || 0))}" slab total</small>`, 'deck');
+    const was = (k) => (m.changed?.[k] ? ` <small class="chg">was ${m.changed[k]}</small>` : '');
+    this._label(new THREE.Vector3(Lg * 0.62, top + 0.2, 0), `<span style="color:#FCAE2E">●</span> Girder ${m.girder.name}${was('girder')}${studTxt(m.girder, true)}${camTxt(m.girder)}`, 'girder');
+    this._label(new THREE.Vector3(mid, top + 0.2, Lj * 0.5), `<span style="color:#85C1E9">●</span> Infill ${m.infill.name}${was('infill')}${studTxt(m.infill)}${camTxt(m.infill)}`, 'infill');
+    this._label(new THREE.Vector3(Lg * 0.18, top + 0.2, Lj * 0.85), `${m.deckLabel || hr + '" deck'} <small>· ${fmt2(hr + m.tc + (m.add || 0))}" slab total${m.changed?.add && m.add > 0 ? ` <span class="chg">(+${fmt2(m.add)}" added topping)</span>` : ''}</small>`, 'deck');
+    // changed members glow in their own colour
+    for (const [k, col] of [['infill', 0x2f7de0], ['girder', 0xe07b10]]) {
+      const on = !!m.changed?.[k];
+      this.mat[k].emissive.setHex(on ? col : 0x000000);
+      this.mat[k].emissiveIntensity = on ? 0.6 : 1;
+    }
 
     // shadows follow the vibration: displaced shadow-casters render their shadow with the displaced depth material
     this.root.traverse(o => { if (o.isMesh && o.castShadow && o.material?.userData?.disp) o.customDepthMaterial = this.mat.depthDisp; });
@@ -829,6 +845,7 @@ export class Bay3D {
   }
   setMotion(m) {
     this.motion = m;
+    if (this.addBand) this.addBand.visible = m === 'still';
     if (m === 'walk') this._startWalk(); else this._stopWalk();
   }
   setExaggeration(k) { this.exag = k; }

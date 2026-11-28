@@ -236,6 +236,7 @@ select:focus, .text-in:focus { border-color: var(--accent); }
   border-radius: 6px; background: rgba(10,14,19,.78); color: #e7edf3; border: 1px solid rgba(255,255,255,.12); backdrop-filter: blur(4px);
 }
 .lbl small { font-weight: 450; color: #b4c0cc; }
+.lbl .chg { color: #ffd27a; font-weight: 600; }
 .lbl.dim { background: rgba(10,14,19,.6); color: #cfe3f3; font-weight: 600; transform: translate(-50%, -50%); }
 .lbl.girder { border-color: rgba(252,174,46,.55); }
 .lbl.infill { border-color: rgba(133,193,233,.55); }
@@ -247,6 +248,7 @@ select:focus, .text-in:focus { border-color: var(--accent); }
 .vp-group button { border: 0; background: transparent; color: #b4c0cc; padding: 5px 9px; border-radius: 6px; cursor: pointer; font-size: 12.5px; font-weight: 600; white-space: nowrap; }
 .vp-group button:hover { color: #fff; background: rgba(255,255,255,.06); }
 .vp-group button.on { background: rgba(91,147,217,.28); color: #fff; }
+.vp-group button:disabled { opacity: .35; cursor: not-allowed; }
 .vp-group .lab { color: #7d8b99; font-size: 11px; padding: 6px 4px 0 6px; text-transform: uppercase; letter-spacing: .06em; }
 
 .vp-hud { position: absolute; right: 12px; bottom: 54px; width: 240px; pointer-events: none; }
@@ -685,6 +687,15 @@ body.col-dragging, body.col-dragging * { cursor: col-resize !important; user-sel
 .caution-box { margin-top: 8px; padding: 7px 10px; border-radius: 8px; font-size: 12.5px; line-height: 1.45; color: var(--text2);
   background: color-mix(in srgb, var(--warn) 10%, var(--panel)); border: 1px solid color-mix(in srgb, var(--warn) 45%, transparent); }
 .caution-box b { color: var(--text); }
+/* path steps under the 3D view, and the preview tag on it */
+.vs-steps { display: flex; align-items: center; gap: 6px; font-size: 12px; }
+.vs-steps input[type=range] { flex: 1 1 auto; min-width: 80px; }
+.vs-steps button { border: 1px solid var(--line2); background: var(--panel); color: var(--text); border-radius: 6px; padding: 1px 8px; cursor: pointer; }
+.vs-stl { min-width: 72px; color: var(--text2); font-variant-numeric: tabular-nums; }
+.vp-prev { position: absolute; left: 50%; top: 12px; transform: translateX(-50%); z-index: 2; max-width: min(520px, calc(100% - 24px)); display: flex; flex-direction: column; gap: 2px;
+  padding: 6px 12px; border-radius: 9px; background: rgba(10,14,19,.84); border: 1px solid #ffd27a; color: #e7edf3; font-size: 12px; text-align: center; pointer-events: none; }
+.vp-prev[hidden] { display: none; }
+.vp-prev span { color: #b4c0cc; }
 /* how a design state was reached */
 .path-story { margin-top: 8px; font-size: 12.5px; line-height: 1.5; color: var(--text2); }
 .path-story .ps-h { display: block; font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin-bottom: 2px; }
