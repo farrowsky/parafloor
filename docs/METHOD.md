@@ -77,6 +77,23 @@ girder (blank = the solver's value). The same copy gains, again one line each:
 Only the checked pair is captured with these values. The optimizer's states on the same page come from the run
 without them, because the copy applies an override to every shape.
 
+## What-if: damping and carbon factors (either mode)
+
+The **What-if** section of the Bay Designer changes values the paper fixed. It works in Optimize as well as Custom
+design, because the values change what the optimizer picks. The same copy gains:
+
+* `damping_ratio = DR` becomes `... if damping_override is None else float(damping_override)` (DG 11 β, fraction of
+  critical, instead of the occupancy table's value);
+* the EC line's factors become named parameters, `steel_w * ec_steel + steel_deck_w * ec_deck + studs_w * ec_studs`,
+  with defaults 1.22, 2.32 and 1.27 (the published values), so the line still reads as the published one;
+* `Conc_ECV = 0.133` / `Conc_ECV = 0.307` take the user's concrete factor when one is set.
+
+Every state chooses its infill and girder by lowest EC (and `steel_upsizing` and the best-method selection compare EC
+across pairs and paths), so new factors can change the members, the mitigation paths and the best method, exactly as
+they would if the published notebook had been run with those factors. `tests/test_engine.py` checks, for both systems,
+that the copy with the published damping and factors written out equals the published solver, and that with other
+values the EC identity, the validations and the line re-runs still hold.
+
 With every override left at Auto the tool runs the published notebook itself, never the copy. `tests/test_engine.py` checks
 that the copy reproduces the published solver when nothing is set. Results with an override carry a "Set by you"
 note, and are not compared with the published dataset.
