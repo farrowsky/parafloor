@@ -584,7 +584,13 @@ export class Bay3D {
 
     // ---- labels ----
     const mid = xs[Math.max(1, Math.floor(xs.length / 2))];
-    const studTxt = (mm, girder) => m.composite && mm.studs ? ` <small>[${mm.studs} studs${mm.perRib > 1 ? (girder ? `, ${mm.perRib} abreast` : `, ${mm.perRib}/rib`) : ''}]</small>` : '';
+    const studTxt = (mm, girder) => {
+      if (!m.composite || !mm.studs) return '';
+      const per = mm.perRib > 1 ? (girder ? `, up to ${mm.perRib} abreast` : `, up to ${mm.perRib}/rib`) : '';
+      const short = !girder && mm.drawn != null && mm.drawn < mm.studs   // the solver counts one rib per foot of span
+        ? ` · <span title="The solver allows one rib per foot of span; ${mm.ribs} ribs here clear the girder flange, so ${mm.studs - mm.drawn} cannot be drawn">${mm.studs - mm.drawn} not drawn</span>` : '';
+      return ` <small>[${mm.studs} studs${per}${short}]</small>`;
+    };
     const camTxt = (mm) => mm.camber ? ` <small>c = ${mm.camber}"</small>` : '';
     this._label(new THREE.Vector3(Lg * 0.62, top + 0.2, 0), `<span style="color:#FCAE2E">●</span> Girder ${m.girder.name}${studTxt(m.girder, true)}${camTxt(m.girder)}`, 'girder');
     this._label(new THREE.Vector3(mid, top + 0.2, Lj * 0.5), `<span style="color:#85C1E9">●</span> Infill ${m.infill.name}${studTxt(m.infill)}${camTxt(m.infill)}`, 'infill');
@@ -606,39 +612,62 @@ export class Bay3D {
     headG.translate(0, H - head / 2, 0);
     const mats = [];
     const pitch = DECK[hr].pitch * IN;
-    const place = (n, perRib, positions, across, along) => {
-      // positions: candidate rib positions (ft) along the member; choose evenly spread ribs
-      const ribs = Math.ceil(n / Math.max(1, perRib));
-      const out = [];
-      if (!positions.length || !n) return out;
-      const use = Math.min(ribs, positions.length);
-      for (let k = 0; k < use; k++) {
-        const t = use === 1 ? 0.5 : k / (use - 1);
-        const p = positions[Math.round(t * (positions.length - 1))];
-        const here = Math.min(perRib, n - out.length);
-        for (let q = 0; q < here; q++) {
-          const off = (q - (here - 1) / 2) * Math.min(3 * IN, across);
-          out.push(along(p, off));
+    // Studs per position (rib or row), symmetric about mid-span. The solver gives only the count and the most
+    // studs per rib it assumed (its Rg); it does not say which ribs. As a detailer would: first one stud in
+    // every position (spread evenly when there are fewer studs than positions), then a second, then a third,
+    // added in pairs from the two ends inward (the odd one at mid-span), never more than `cap` per position.
+    const layout = (n, R, cap) => {
+      const c = new Array(R).fill(0);
+      if (!R || !n) return c;
+      const mid = Math.floor(R / 2);                     // the middle position (just right of mid-span for even R)
+      if (n < R) {
+        // pairs mirrored about mid-span, evenly spread from the ends; an odd stud goes in the middle
+        for (let k = 0; k < Math.floor(n / 2); k++) {
+          const i = Math.round(k * (R - 1) / (n - 1));    // n < R: steps over 1 rib, so mirrored pairs never meet
+          c[i] = 1; c[R - 1 - i] = 1;
         }
+        if (n % 2) c[mid] = 1;
+        return c;
       }
-      return out;
+      let left = n;
+      for (let layer = 0; layer < cap && left > 0; layer++) {
+        let take = Math.min(left, R);
+        left -= take;
+        if (take === R) { c.forEach((_, i) => c[i]++); continue; }
+        if (take % 2) { c[mid]++; take--; }                // the odd one at mid-span
+        for (let k = 0; k < take / 2; k++) { c[k]++; c[R - 1 - k]++; }
+      }
+      return c;
     };
-    // infills: studs sit in the flutes (centres at z = k * pitch)
+    const put = (counts, positions, across, along) => {
+      counts.forEach((here, i) => {
+        for (let q = 0; q < here; q++) mats.push(along(positions[i], (q - (here - 1) / 2) * Math.min(3 * IN, across)));
+      });
+    };
+    const fitted = (counts) => counts.reduce((a, b) => a + b, 0);
+    // infills: studs sit in the flutes (centres at z = k * pitch), clear of the girder flange and cope
+    const capI = m.infill.perRib || 3;
+    m.infill.drawn = null;
     xs.forEach((x, k) => {
       const edge = k === 0 || k === xs.length - 1;
       const z0 = (edge ? colHalfZ : webFace + copeLen) + 3 * IN, z1 = m.Lj - z0;
       const ribs = [];
       for (let z = 0; z <= m.Lj + 1e-6; z += pitch) if (z >= z0 && z <= z1) ribs.push(z);
-      const across = Math.max(1.5 * IN, (m.infill.dims.bf / 2 - 0.6) * IN * 2 / Math.max(1, m.infill.perRib - 1));
-      place(m.infill.studs, m.infill.perRib, ribs, across, (z, off) => [x + off, z]).forEach(p => mats.push(p));
+      const counts = layout(m.infill.studs, ribs.length, capI);
+      const across = Math.max(1.5 * IN, (m.infill.dims.bf / 2 - 0.6) * IN * 2 / Math.max(1, capI - 1));
+      put(counts, ribs, across, (z, off) => [x + off, z]);
+      m.infill.drawn = Math.min(m.infill.drawn ?? Infinity, fitted(counts));
+      m.infill.ribs = Math.min(m.infill.ribs ?? Infinity, ribs.length);
     });
-    // girders: deck ribs run parallel, studs evenly spaced along the length
+    // girders: the deck ribs run parallel, so there are no ribs to pick; the solver still applies its rib rule
+    // (one row per foot), drawn as evenly spaced rows of up to `cap` studs side by side
+    const capG = m.girder.perRib || 3;
+    const rows = Math.ceil(m.girder.studs / capG);
     for (const z of [0, m.Lj]) {
       const pos = [];
-      const n = Math.ceil(m.girder.studs / Math.max(1, m.girder.perRib));
-      for (let k = 0; k < n; k++) pos.push(colHalfX + 6 * IN + (gLen - 12 * IN) * (n === 1 ? 0.5 : k / (n - 1)));
-      const across = Math.max(1.5 * IN, (m.girder.dims.bf / 2 - 0.6) * IN * 2 / Math.max(1, m.girder.perRib - 1));
-      place(m.girder.studs, m.girder.perRib, pos, across, (x, off) => [x, z + off]).forEach(p => mats.push(p));
+      for (let k = 0; k < rows; k++) pos.push(colHalfX + 6 * IN + (gLen - 12 * IN) * (rows === 1 ? 0.5 : k / (rows - 1)));
+      const across = Math.max(1.5 * IN, (m.girder.dims.bf / 2 - 0.6) * IN * 2 / Math.max(1, capG - 1));
+      put(layout(m.girder.studs, rows, capG), pos, across, (x, off) => [x, z + off]);
     }
     const count = mats.length;
     if (!count) return;

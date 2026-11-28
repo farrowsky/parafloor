@@ -128,7 +128,9 @@ async function renderAbout() {
       <li><b>Deck</b> ribs run parallel to the girders. Pitch and top opening are the usual VL profile values; the bottom flat is set so
         the concrete in the flutes equals the solver's <code>Conc_Depth_in_Flute</code>, so the drawn concrete is the concrete the carbon
         take-off counts. Studs are ¾ in, rib depth + 1.5 in tall (the length implied by the solver's stud weights), placed in the
-        flutes at the solver's count and studs-per-rib.</li>
+        flutes at the solver's count. The solver gives how many studs and the most per rib it assumed, not which ribs, so
+        the drawing puts one in every rib first, then adds second (and third) studs in pairs from the beam ends, never more
+        per rib than the solver assumed. Deck ribs run along the girders, so girder studs are drawn as evenly spaced rows.</li>
       <li><b>Mode shape</b> φ(x, z) = (Δ<sub>g</sub> sin(πx/L<sub>g</sub>) + Δ<sub>j</sub> sin(πz/L<sub>j</sub>)) / (Δ<sub>j</sub> + Δ<sub>g</sub>),
         built from the solver's DG 11 beam and girder deflections; it equals 1 at mid-bay, where DG 11 evaluates the response.
         <b>Peak accel.</b> maps a<sub>p</sub>/g × φ with the tolerance contour — an illustration of where the floor moves most, since DG 11

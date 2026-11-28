@@ -193,7 +193,7 @@ export function buildReport({ result: res, key, calcInfo, shapes, views = [], mo
   const title = `${res.system === 'composite' ? 'Composite' : 'Non-composite'} bay ${res.inputs.Girder_Span} × ${res.inputs.Infill_Span} ft — ${NAMES[key]}`;
   const memberRow = (lab, mm) => {
     const d = shapes.byName[mm.name] || {};
-    return `<tr><td class="muted" style="width:22%">${lab}</td><td><b><code>${esc(mm.name)}</code></b> — d ${d.d} in, b<sub>f</sub> ${d.bf} in, t<sub>f</sub> ${d.tf} in, t<sub>w</sub> ${d.tw} in, ${d.W} lb/ft, I<sub>x</sub> ${d.Ix} in⁴${res.system === 'composite' ? `<br>${fmt(mm.studs, 0)} × ¾ in studs${mm.perRib > 1 ? ` (${mm.perRib} per rib)` : ''}, camber ${mm.camber || 0} in` : ''}</td></tr>`;
+    return `<tr><td class="muted" style="width:22%">${lab}</td><td><b><code>${esc(mm.name)}</code></b> — d ${d.d} in, b<sub>f</sub> ${d.bf} in, t<sub>f</sub> ${d.tf} in, t<sub>w</sub> ${d.tw} in, ${d.W} lb/ft, I<sub>x</sub> ${d.Ix} in⁴${res.system === 'composite' ? `<br>${fmt(mm.studs, 0)} × ¾ in studs${mm.perRib > 1 ? (lab === 'Girders' ? ` (up to ${mm.perRib} side by side)` : ` (up to ${mm.perRib} per rib)`) : ''}, camber ${mm.camber || 0} in` : ''}</td></tr>`;
   };
   // Mathcad-style regions: checks (section 3), DG 11 (section 4), everything else (appendix A)
   const varBlock = (it) => calcBlock(`${it.label}${it.member ? ` <span class="muted">(${it.member})</span>` : ''}`,

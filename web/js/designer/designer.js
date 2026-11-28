@@ -513,8 +513,8 @@ export function createDesigner(root, ctx) {
         composite: S.system === 'composite', Lg: S.g, Lj: S.i, N, s: S.g / (N + 1), hr: S.deck,
         tc: (d.get('initial.top', row) || 2), add: key === 'best' ? Math.max(0, (d.get('best.top', row) || 0) - (d.get('initial.top', row) || 0)) : 0,
         deckLabel: `${S.deck}" deck (published dataset)`,
-        infill: { name: st.infill, dims: shapes.byName[st.infill], studs: st.infill_studs || 0, perRib: 1, camber: st.infill_camber || 0 },
-        girder: { name: st.girder, dims: shapes.byName[st.girder], studs: st.girder_studs || 0, perRib: 1, camber: st.girder_camber || 0 },
+        infill: { name: st.infill, dims: shapes.byName[st.infill], studs: st.infill_studs || 0, perRib: null, camber: st.infill_camber || 0 },
+        girder: { name: st.girder, dims: shapes.byName[st.girder], studs: st.girder_studs || 0, perRib: null, camber: st.girder_camber || 0 },
         vib: { dj: 0.5, dg: 0.5, fn: st.fn, ap: st.pa, limit: 0.5, beta: window.__msveMeta?.systems?.[S.system]?.building_uses?.[S.use]?.[4] },
         preview: true,
       };
@@ -704,7 +704,7 @@ export function createDesigner(root, ctx) {
     const memRow = (lab, mm) => {
       const d = shapes.byName[mm.name] || {};
       return `<tr><td>${lab}</td><td><b class="mono">${esc(mm.name)}</b><div class="tiny muted">d ${d.d}" · b<sub>f</sub> ${d.bf}" · t<sub>f</sub> ${d.tf}" · t<sub>w</sub> ${d.tw}" · ${d.W} lb/ft</div>
-        ${res.system === 'composite' ? `<div class="tiny">${fmt(mm.studs, 0)} studs (¾" × ${m.hr + 1.5}")${mm.perRib > 1 ? (lab === 'Girders' ? `, ${mm.perRib} side by side` : `, ${mm.perRib} per rib`) : ''}${mm.camber ? ` · camber ${mm.camber}"` : ' · no camber'}</div>` : ''}</td></tr>`;
+        ${res.system === 'composite' ? `<div class="tiny">${fmt(mm.studs, 0)} studs (¾" × ${m.hr + 1.5}")${mm.perRib > 1 ? (lab === 'Girders' ? `, up to ${mm.perRib} side by side` : `, up to ${mm.perRib} per rib`) : ''}${mm.camber ? ` · camber ${mm.camber}"` : ' · no camber'}</div>` : ''}</td></tr>`;
     };
     html += `<div class="card" style="margin-top:12px"><div class="card-h">Members and slab</div><div class="card-b"><table class="member-table">
       ${memRow('Infill beams', m.infill)}${memRow('Girders', m.girder)}
