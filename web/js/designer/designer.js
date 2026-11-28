@@ -714,6 +714,8 @@ export function createDesigner(root, ctx) {
       <h3>${esc(STATE_SHORT[key])}${key === 'best' ? ' <span class="star">★</span>' : ''}</h3></div>
       ${verdictPill(pass, structural)}</div>
       ${res.variant ? `<div class="warn-box" style="margin-top:8px"><b>Set by you</b> — ${esc(res.variant.note)}${res.variant.member && Object.keys(res.variant.member).length ? ' Your camber and studs apply to your members only; the optimizer’s states use the solver’s own values.' : ''}</div>` : ''}
+      ${C.cautions(res, summ.fn).map(c => `<div class="caution-box">${c.html}</div>`).join('')}
+      ${key !== 'check' && C.pathStory(res, key) ? `<div class="path-story"><span class="ps-h">How the solver got here</span>${C.pathStory(res, key)}</div>` : ''}
       ${S.mode === 'optimize' ? `<div class="small" style="margin-top:6px;color:var(--text2)">Lowest-carbon fix chosen by the solver: <b style="color:${METHOD_COLORS[method]}">${esc(methodTxt)}</b></div>` : ''}
       ${S.mode === 'check' && key === 'check' ? (() => {
         const f = calcInfo[res.system] ? C.failingChecks(calcInfo[res.system], v) : { structural: [], filters: [] };
@@ -849,6 +851,7 @@ export function createDesigner(root, ctx) {
           <div><dt>Carbon</dt><dd><b>${fmtFixed(ec.v, 2)}</b> ${ec.u}</dd></div>
         </dl>
         <div class="q-mem"><span class="muted">infill</span> ${esc(summ.infill)} <span class="muted">girder</span> ${esc(summ.girder)}${summ.add ? ` · +${summ.add}" topping` : ''}</div>
+        ${C.cautions(result, summ.fn).map(c => `<div class="q-note">⚠ ${c.short}</div>`).join('')}
         ${result.variant ? '<div class="q-note">Includes values set by you.</div>' : ''}${open}`;
     }
     $('#qOpen', q).onclick = () => {

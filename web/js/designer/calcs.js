@@ -4,7 +4,7 @@
 // display-only carbon split (checked against the solver's EC) and deflection limits
 // written inline in the solver's check lines (checked against the solver's booleans).
 import { esc } from '../lib/dom.js';
-import { fmt, LB_TO_KG } from '../lib/units.js';
+import { fmt, LB_TO_KG, ecFromSolver } from '../lib/units.js';
 
 export function valueHTML(v, orient, unit = '') {
   if (v === undefined) return '<span class="muted">not computed</span>';
@@ -185,6 +185,88 @@ export function failingChecks(calcmap, vals) {
     const own = c.kind === 'pcc' && vals[c.flag === 'PCC_check_II' ? 'studs_II_override' : 'studs_IG_override'] != null;
     const label = own ? 'Your studs give less than 25 % composite or do not fit' : c.label;
     if (f === false) (grp === 'filters' ? out.filters : out.structural).push(grp === 'filters' ? label : `${label} (${grp})`);
+  }
+  return out;
+}
+
+// How a design state was reached, in plain words, from the run's own data (the solver cell's mitigation functions:
+// initial_values, infill_upsizing, girder_upsizing, concrete_upsizing(10, 0.25), steel_upsizing and the best-method
+// selection). Returns HTML, or '' for a state that does not apply.
+export function pathStory(res, k) {
+  const st = res.states?.[k], init = res.states?.initial;
+  if (!st || !init) return '';
+  const v = res.captured?.[k]?.values || {};
+  const lim = v.tolerance_limit ?? 0.5;
+  const pa = (x) => `${fmt(x, 3)} %g`;
+  const mem = (lab, a, b) => (a === b ? `the ${lab} stays ${esc(a)}` : `the ${lab} goes ${esc(a)} → ${esc(b)}`);
+  const initPass = init['Peak Acceleration'] <= lim;
+  if (k === 'initial') {
+    return `The lowest-carbon infill and girder pair that passes every strength and deflection check, chosen before vibration is considered: a<sub>p</sub> = ${pa(init['Peak Acceleration'])}${initPass ? ', already within the limit, so no mitigation is needed' : `, above the ${lim} %g limit, so the solver tries each mitigation from here`}.`;
+  }
+  if (!st._applies) return initPass ? 'Not needed: the initial design already meets the limit.' : 'No design on this path passes every check.';
+  const end = st['Peak Acceleration'], ok = end <= lim, n = st['# of Upsizes'], steps = st._path?.length;
+  const tail = ok ? `It stops at the first step under the limit: a<sub>p</sub> = ${pa(end)}.`
+    : `It ran out of larger options with a<sub>p</sub> still ${pa(end)}.`;
+  // why a member path cannot reach the limit: DG 11 weights the panels by their deflections, so the more flexible one governs
+  const why = (stiffened) => {
+    const dj = v.DEF_j, dg = v.DEF_g;
+    if (ok || !Number.isFinite(dj) || !Number.isFinite(dg)) return '';
+    const [own, other, a, b] = stiffened === 'girder' ? ['girders', 'infill beams', dg, dj] : ['infill beams', 'girders', dj, dg];
+    return b > 2 * a ? ` At the last step the ${other} deflect ${fmt(b, 3)} in against the ${own}' ${fmt(a, 3)} in. DG 11 weights each panel by its deflection and takes f<sub>n</sub> from their sum, so the ${other} govern and stiffer ${own} barely change a<sub>p</sub>.` : '';
+  };
+  if (k === 'infill') {
+    return `Heavier infill beams, step by step through the solver's strength groups of shapes (${n} upsize${n === 1 ? '' : 's'}): ${mem('infill', init['Infill Sizes'], st['Infill Sizes'])} and ${mem('girder', init['Girder Sizes'], st['Girder Sizes'])}. ${tail}${why('infill')}`;
+  }
+  if (k === 'girder') {
+    return `Heavier girders, one size at a time (${n} upsize${n === 1 ? '' : 's'}), each with the solver's infill for that girder: ${mem('girder', init['Girder Sizes'], st['Girder Sizes'])} and ${mem('infill', init['Infill Sizes'], st['Infill Sizes'])}. ${tail}${why('girder')}`;
+  }
+  if (k === 'conc') {
+    const add = st['Additional Topping'];
+    return `Extra concrete topping in ¼ in steps (up to 10 in), re-picking the lowest-carbon passing pair at each depth${steps ? ` (${steps} step${steps === 1 ? '' : 's'})` : ''}: +${fmt(add, 2)} in of topping; ${mem('infill', init['Infill Sizes'], st['Infill Sizes'])} and ${mem('girder', init['Girder Sizes'], st['Girder Sizes'])}. ${ok ? `a<sub>p</sub> = ${pa(end)}.` : tail}`;
+  }
+  if (k === 'steel') {
+    return `Not step by step: the solver searches every infill × girder pair that passes all checks with a<sub>p</sub> ≤ ${lim} %g and keeps the lowest-carbon one: ${esc(st['Infill Sizes'])} / ${esc(st['Girder Sizes'])}, a<sub>p</sub> = ${pa(end)}.`;
+  }
+  if (k === 'best') {
+    const NAME = { infill: 'upsize infills', girder: 'upsize girders', conc: 'add topping', steel: 'upsize infills + girders' };
+    const ec = (x) => ecFromSolver(x);
+    const rows = ['infill', 'girder', 'conc', 'steel'].map(p => {
+      const s = res.states[p];
+      if (!s?._applies) return `${NAME[p]}: not needed`;
+      const pass = s['Peak Acceleration'] <= lim;
+      const e = ec(s['Embodied Carbon Scaled']);
+      return `${NAME[p]}: ${pass ? `${fmt(e.v, 2)} ${e.u}` : 'does not pass'}`;
+    });
+    if (res.condition_class === 1) return 'The initial design already meets the limit, so it is the best design.';
+    if (res.condition_class === 5) return `No path reaches the limit (${rows.join('; ')}).`;
+    return `The lowest-carbon path that meets the limit. Compared: ${rows.join('; ')}.`;
+  }
+  return '';
+}
+
+// Cautions for a result, shown on the result card, the quick card and the report.
+//  - DG 11 (2nd ed., Section 4.1): floors under walking should have f_n above 3 Hz (walking harmonics can resonate).
+//  - Above 9 Hz DG 11 treats a floor as high-frequency, with its own walking criterion; the paper's solver applies the
+//    low-frequency criterion a_p/g = P_o e^(-0.35 f_n) / (beta W) to every floor.
+//  - Inputs outside the study (spans, composite level, occupancy, deck construction spans).
+export function cautions(res, fn) {
+  const out = [];
+  if (Number.isFinite(fn) && fn < 3) {
+    out.push({ kind: 'freq', short: `f<sub>n</sub> ${fmt(fn, 2)} Hz < 3 Hz`,
+      html: `<b>Low frequency:</b> f<sub>n</sub> = ${fmt(fn, 2)} Hz is below the 3 Hz lower limit that AISC Design Guide 11 sets for floors under walking (Section 4.1). Below it, a walking harmonic can resonate with the floor; the peak-acceleration check alone does not cover that.` });
+  }
+  if (Number.isFinite(fn) && fn > 9) {
+    out.push({ kind: 'freq', short: `f<sub>n</sub> ${fmt(fn, 2)} Hz > 9 Hz`,
+      html: `<b>High-frequency floor:</b> f<sub>n</sub> = ${fmt(fn, 2)} Hz. Design Guide 11 evaluates floors above 9 Hz with a separate high-frequency criterion; the paper's solver applies the low-frequency walking criterion (a<sub>p</sub>/g = P<sub>o</sub>e<sup>−0.35f<sub>n</sub></sup> / βW) to every floor.` });
+  }
+  const r = res.request || {}, scope = [];
+  for (const [nm, v] of [['girder span', r.girder_span], ['infill span', r.infill_span]]) if (v < 10 || v > 50) scope.push(`${nm} ${v} ft (studied 10–50 ft)`);
+  if (r.system === 'composite' && ![25, 50, 75].includes(r.percent_comp)) scope.push(`${r.percent_comp} % composite (studied 25, 50, 75 %)`);
+  if (r.building_use !== undefined && r.building_use !== 3) scope.push('an occupancy other than residence');
+  if (r.clear_spans !== undefined && r.clear_spans !== 3) scope.push(`deck over ${r.clear_spans} construction span${r.clear_spans === 1 ? '' : 's'} (studied 3)`);
+  if (scope.length) {
+    out.push({ kind: 'scope', short: 'outside the study',
+      html: `<b>Outside the study:</b> ${esc(scope.join('; '))}. The same solver runs, but the paper made no claims here and these results have not been reviewed.` });
   }
   return out;
 }

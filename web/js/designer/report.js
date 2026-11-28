@@ -237,6 +237,7 @@ ${disc}
 
 <div class="sec"><h2>1 · Summary</h2>
 <div class="verdict ${pass && C.structuralPass(calcInfo, v) ? 'ok' : 'bad'}"><b>${pass ? '✓ Meets' : '✗ Exceeds'} the DG 11 walking limit</b> — a<sub>p</sub>/g = ${fmtFixed(v.peak_acceleration, 3)} %g against ${v.tolerance_limit} %g, with infill <code>${esc(model.infill.name)}</code> and girder <code>${esc(model.girder.name)}</code>${C.structuralPass(calcInfo, v) ? '; every strength and deflection check passes' : '; <b>at least one strength or deflection check fails</b> (section 4)'}.</div>
+${C.cautions(res, v.fn).map(c => `<div class="small" style="margin:6px 0 0;padding:6px 9px;border-left:3px solid #d08a1e;background:#fff7ea">${c.html}</div>`).join('')}
 ${res.variant ? `<div class="small" style="margin:6px 0 0"><b>Set by the user:</b> ${esc(ovrTxt)}. These values run through a copy of the published solver with one-line overrides; everything else is the published solver (section 8).</div>` : ''}
 <div class="kpis"><div class="kpi"><span class="muted tiny">Peak acceleration</span><b style="color:${pass ? 'var(--pass)' : 'var(--fail)'}">${fmtFixed(v.peak_acceleration, 4)} %g</b><span class="tiny">limit ${v.tolerance_limit} %g — ${pass ? 'meets' : 'exceeds'}</span></div>
 <div class="kpi"><span class="muted tiny">Floor frequency f<sub>n</sub></span><b>${fmtFixed(v.fn, 3)} Hz</b><span class="tiny">f<sub>j</sub> ${fmtFixed(v.fj, 3)} · f<sub>g</sub> ${fmtFixed(v.fg, 3)}</span></div>
@@ -272,7 +273,8 @@ ${F(V.dg11Curve(v), 'Peak acceleration against floor frequency for this floor\'s
 
 <div class="sec pagebreak"><h2>6 · Mitigation: vibration against carbon</h2>
 ${F(V.tradeoff(tradePts, v.tolerance_limit), 'Every design state the solver produced: peak acceleration against embodied carbon. The shaded side exceeds the limit; the outlined point is the state in this report.')}
-<h3>All design states</h3>${statesTable(res)}</div>
+<h3>All design states</h3>${statesTable(res)}
+<h3>How each state was reached</h3><table>${['initial', 'infill', 'girder', 'conc', 'steel', 'best'].map(k => [k, C.pathStory(res, k)]).filter(([, t]) => t).map(([k, t]) => `<tr><td class="muted" style="width:22%">${NAMES[k] || k}</td><td class="small">${t}</td></tr>`).join('')}</table></div>
 
 <div class="sec"><h2>7 · Embodied carbon take-off</h2>
 ${F(stackedBar(sp.parts.map(p => ({ label: p.label, value: p.kg, color: p.color })), { width: 640, height: 40 }) + `<div class="legend">${sp.parts.map(p => `<span><i style="background:${p.color}"></i>${p.label} ${fmt(100 * p.kg / sp.sum, 1)} %</span>`).join('')}</div>`, `Where the carbon is: ${fmt(sp.sum, 1)} kg CO₂e per bay.`)}
