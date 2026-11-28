@@ -1102,8 +1102,23 @@ export class Bay3D {
       v.copy(l.pos).add(this.root.position).project(this.camera);
       if (v.z > 1 || v.z < -1) { l.el.style.display = 'none'; continue; }
       l.el.style.display = '';
-      l.el.style.left = `${(v.x + 1) / 2 * w}px`;
-      l.el.style.top = `${(1 - v.y) / 2 * h}px`;
+      if (!l.w) { l.w = l.el.offsetWidth; l.h = l.el.offsetHeight; }
+      l.x = (v.x + 1) / 2 * w; l.y = (1 - v.y) / 2 * h;
+    }
+    // keep labels from sitting on top of each other: a label that overlaps one already placed moves down below it
+    const placed = [];
+    for (const l of this.labels) {
+      if (l.el.style.display === 'none' || !l.w) continue;
+      const dy = l.kind === 'dim' ? l.h / 2 : l.h;         // .lbl sits above its point; .lbl.dim is centred on it
+      let top = l.y - dy;
+      for (let pass = 0; pass < 4; pass++) {
+        const hit = placed.find(p => l.x - l.w / 2 < p.r && l.x + l.w / 2 > p.l && top < p.b && top + l.h > p.t);
+        if (!hit) break;
+        top = hit.b + 2;
+      }
+      placed.push({ l: l.x - l.w / 2, r: l.x + l.w / 2, t: top, b: top + l.h });
+      l.el.style.left = `${l.x}px`;
+      l.el.style.top = `${top + dy}px`;
     }
   }
 

@@ -424,19 +424,19 @@ export function createExplorer(root, ctx) {
     }
     const rs = rows(d).filter(r => d.raw('g')[r] === sel.g && d.raw('i')[r] === sel.i);
     rs.sort((a, b) => d.get('initial.pa', b) - d.get('initial.pa', a));
-    let html = `<div class="card fade-in"><div class="card-h">L<sub>g</sub> ${sel.g} × L<sub>j</sub> ${sel.i} ft bay <span class="sub">${sel.g * sel.i} ft² · ${rs.length} design${rs.length === 1 ? '' : 's'}</span></div><div class="card-b" style="padding:8px 10px">`;
-    html += '<table class="calc"><thead><tr><th>Design</th><th class="right">a<sub>p</sub> (%g)</th><th class="right">EC init → best</th><th></th></tr></thead><tbody>';
+    let html = `<div class="card fade-in"><div class="card-h" style="flex-wrap:wrap"><span style="white-space:nowrap">L<sub>g</sub> ${sel.g} × L<sub>j</sub> ${sel.i} ft bay</span> <span class="sub">${sel.g * sel.i} ft² · ${rs.length} design${rs.length === 1 ? '' : 's'}</span></div><div class="card-b" style="padding:6px 10px 8px"><div class="bay-list">`;
     for (const r of rs) {
       const inp = d.inputs(r);
       const pa = d.get('initial.pa', r), m = d.get('method', r);
       const ie = ecFromDataset(d.get('initial.ec', r)), be = ecFromDataset(d.get('best.ec', r));
-      html += `<tr${sel.row === r ? ' style="background:color-mix(in srgb,var(--accent) 14%,transparent)"' : ''}><td><b>${inp.conc ? 'LWC' : 'NWC'} · ${inp.deck}"${d.system === 'composite' ? ` · ${inp.pcc}%` : ''}</b><div class="tiny muted">infill <span class="mono">${esc(d.shape('initial.inf', r))}</span> · girder <span class="mono">${esc(d.shape('initial.gir', r))}</span></div>
-        <div class="tiny" style="color:${METHOD_COLORS[m]}">${esc(METHOD_LABELS[m])}</div></td>
-        <td class="v" style="color:${pa <= LIMIT ? 'var(--pass)' : 'var(--fail)'}">${fmtFixed(pa, 3)}</td>
-        <td class="v">${fmtFixed(ie.v, 2)} → ${m === 5 ? '—' : fmtFixed(be.v, 2)}</td>
-        <td><button class="btn btn-sm" data-open="${r}" title="Run this design through the solver in the Bay Designer">Open</button></td></tr>`;
+      html += `<div class="bay-row${sel.row === r ? ' on' : ''}"><div><span class="br-n">${inp.conc ? 'LWC' : 'NWC'} · ${inp.deck}" deck${d.system === 'composite' ? ` · ${inp.pcc} %` : ''}</span>
+        <div class="tiny" style="color:${METHOD_COLORS[m]}">${esc(METHOD_LABELS[m])}</div></div>
+        <button class="btn btn-sm" data-open="${r}" title="Run this design through the solver in the Bay Designer">Open</button>
+        <div class="br-x"><span>initial a<sub>p</sub> <b style="color:${pa <= LIMIT ? 'var(--pass)' : 'var(--fail)'}">${fmtFixed(pa, 3)} %g</b></span>
+          <span>EC <b>${fmtFixed(ie.v, 2)} → ${m === 5 ? '—' : fmtFixed(be.v, 2)}</b></span>
+          <span>infill <b>${esc(d.shape('initial.inf', r))}</b> · girder <b>${esc(d.shape('initial.gir', r))}</b></span></div></div>`;
     }
-    html += `</tbody></table><div class="tiny muted" style="margin-top:6px">EC in ${ecUnit()}. “Open” runs the solver live on these inputs and checks it against this published row.</div></div></div>`;
+    html += `</div><div class="tiny muted" style="margin-top:6px">EC, initial → best, in ${ecUnit()}. “Open” runs the solver live on these inputs and checks it against this published row.</div></div></div>`;
     out.innerHTML = html + summaryCard(d);
     $$('[data-open]', out).forEach(b => b.onclick = () => {
       const r = +b.dataset.open, inp = d.inputs(r);
@@ -552,8 +552,10 @@ export function createExplorer(root, ctx) {
   $('#xSide', root).onclick = () => root.querySelector('.explore').classList.toggle('show-side');
   const onResize = debounce(() => { if (!root.closest('[hidden]') && F.view !== 'figs' && F.view !== 'land') renderStage(); }, 200);
   window.addEventListener('resize', onResize);
-  let stageW = 0;   // panel splitters change the stage width without a window resize
-  new ResizeObserver(() => { if (Math.abs(stage.clientWidth - stageW) > 2) { stageW = stage.clientWidth; onResize(); } }).observe(stage);
+  let stageW = 0, stageH = 0;   // panel splitters and late layout change the stage size without a window resize
+  new ResizeObserver(() => {
+    if (Math.abs(stage.clientWidth - stageW) > 2 || Math.abs(stage.clientHeight - stageH) > 2) { stageW = stage.clientWidth; stageH = stage.clientHeight; onResize(); }
+  }).observe(stage);
   onUnits(() => { if (!root.closest('[hidden]')) renderStage(); });
 
   return {

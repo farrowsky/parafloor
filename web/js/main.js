@@ -108,7 +108,7 @@ async function renderAbout() {
 
     <h2>How the tool works</h2>
     <div class="steps">
-      <div class="step"><b>1 · The paper's code, verbatim</b><p>The server reads the two published notebooks
+      <div class="step"><b>1 · The paper's code, verbatim</b><p>The tool reads the two published notebooks
         (<code>Composite MS Code.ipynb</code>, <code>Non-Composite MS Code.ipynb</code>) and executes their solver cells unmodified. Their
         SHA-256 hashes are shown on every result. A Custom design with your own beam count, slab, deck gauge, camber or studs runs
         a copy with one-line overrides for those values only, and every result that uses it says so.</p></div>
@@ -141,10 +141,20 @@ async function renderAbout() {
     <h2>Provenance</h2>
     <table class="prov-table" id="provTable"><tr><td>Loading…</td><td></td></tr></table>
 
+    <h2 id="links">Links</h2>
+    <ul>
+      <li><a href="https://github.com/farrowsky/MS-Vibration-Code" target="_blank" rel="noopener">MS-Vibration-Code</a>: the paper's notebooks,
+        tables and the published dataset of 40,344 designs.</li>
+      <li><a href="https://github.com/farrowsky/parafloor" target="_blank" rel="noopener">${APP_NAME} source</a>: this tool, its validation
+        scripts and the <a href="https://github.com/farrowsky/parafloor/blob/main/docs/HAND_CALCS.md" target="_blank" rel="noopener">hand-calc comparison</a>.</li>
+      <li><a href="https://github.com/farrowsky/parafloor/issues" target="_blank" rel="noopener">Report a problem or ask a question</a> (GitHub issues).</li>
+    </ul>
+
     <h2>Cite</h2>
     <p>S. D. Farrow, N. C. Brown, R. L. Solnosky. <i>Carbon-Efficient Design Strategies for Mitigating Footfall Vibration in Steel Framed
-      Floor Systems.</i> Engineering Structures (under review), 2026. Code and data: MS-Vibration-Code. This tool: ${APP_NAME}.
-      Both MIT License.</p>
+      Floor Systems.</i> Engineering Structures (under review), 2026. Code and data:
+      <a href="https://github.com/farrowsky/MS-Vibration-Code" target="_blank" rel="noopener">MS-Vibration-Code</a>. This tool:
+      <a href="https://github.com/farrowsky/parafloor" target="_blank" rel="noopener">${APP_NAME}</a>. Both MIT License.</p>
     <p class="small muted">Department of Architectural Engineering, The Pennsylvania State University.</p>
   </div>`;
   try {

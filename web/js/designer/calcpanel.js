@@ -196,7 +196,7 @@ export function mountCalcs(el, { ci, cap, mode, state, onSource, onMissingVar })
     html += '</div></details>';
   }
   if (!shown) html += '<div class="muted small" style="padding:8px 2px">No calculation matches.</div>';
-  html += `<div class="tiny muted calc-foot">Each region is the solver's own line: symbols, then the captured inputs with their units, then the captured value. Numbers written into a line (12, 144, 1000, 1728, 386 …) are the solver's unit conversions (in/ft, in²/ft², lb/kip, in³/ft³, g in in/s²). ✓ = the server re-ran that exact line on these inputs and reproduced the value.</div>`;
+  html += `<div class="tiny muted calc-foot">Each region is the solver's own line: symbols, then the captured inputs with their units, then the captured value. Numbers written into a line (12, 144, 1000, 1728, 386 …) are the solver's unit conversions (in/ft, in²/ft², lb/kip, in³/ft³, g in in/s²). ✓ = the tool re-ran that exact line on these inputs and reproduced the value.</div>`;
   el.innerHTML = html;
 
   const fill = (d) => {

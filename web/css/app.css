@@ -205,7 +205,15 @@ select:focus, .text-in:focus { border-color: var(--accent); }
 .viewport { position: relative; flex: 1 1 60%; min-height: 300px; background: radial-gradient(1200px 600px at 50% 30%, #18222e, #0a0e13); overflow: hidden; }
 :root[data-theme="light"] .viewport { background: radial-gradient(1200px 600px at 50% 30%, #ffffff, #dfe6ee); }
 .viewport canvas { display: block; width: 100%; height: 100%; outline: none; }
-.labels-layer { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+.labels-layer { position: absolute; inset: 0; pointer-events: none; overflow: hidden; z-index: 1; }
+/* toolbars, cards and messages sit above the 3D labels */
+.vp-toolbar, .vp-hud, .vp-bottom, .vp-overlay, .vp-msg { z-index: 2; }
+.viewport.no-design canvas { filter: grayscale(1); opacity: .35; }
+.viewport.no-design .labels-layer { display: none; }
+.vp-msg { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); max-width: min(440px, calc(100% - 24px)); display: flex; flex-direction: column; gap: 3px;
+  padding: 10px 14px; border-radius: 10px; background: rgba(10,14,19,.86); border: 1px solid var(--fail); color: #e7edf3; font-size: 12.5px; text-align: center; }
+.vp-msg[hidden] { display: none; }
+.vp-msg span { color: #b4c0cc; }
 .lbl {
   position: absolute; transform: translate(-50%, -100%); white-space: nowrap; font-size: 11.5px; font-weight: 650; padding: 3px 7px;
   border-radius: 6px; background: rgba(10,14,19,.78); color: #e7edf3; border: 1px solid rgba(255,255,255,.12); backdrop-filter: blur(4px);
@@ -444,10 +452,10 @@ table.calc tr.detail td { background: var(--code-bg); padding: 10px 12px; }
 .metric-list button { text-align: left; border: 1px solid var(--line); background: var(--panel); border-radius: 8px; padding: 7px 10px; cursor: pointer; font-size: 12.5px; color: var(--text2); }
 .metric-list button b { color: var(--text); display: block; font-size: 13px; }
 .metric-list button.on { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); color: var(--text); }
-.gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 14px; padding: 16px; overflow: auto; }
+.gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); grid-auto-rows: max-content; align-content: start; gap: 14px; padding: 16px; overflow: auto; }
 .fig-card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; cursor: pointer; display: flex; flex-direction: column; transition: transform .15s, border-color .15s; }
 .fig-card:hover { transform: translateY(-2px); border-color: var(--line2); }
-.fig-card .thumb { background: #fff; aspect-ratio: 4 / 3; display: grid; place-items: center; overflow: hidden; }
+.fig-card .thumb { flex: none; background: #fff; aspect-ratio: 4 / 3; display: grid; place-items: center; overflow: hidden; }
 .fig-card .thumb img { max-width: 100%; max-height: 100%; object-fit: contain; }
 .fig-card .fc-b { padding: 10px 12px 12px; }
 .fig-card .fc-n { font-weight: 700; font-size: 13px; display: flex; gap: 8px; align-items: center; }
@@ -507,7 +515,7 @@ table.calc tr.detail td { background: var(--code-bg); padding: 10px 12px; }
 body.col-dragging, body.col-dragging * { cursor: col-resize !important; user-select: none; }
 
 /* ---------- calculations panel (right) ---------- */
-.calc-card { margin-bottom: 12px; }
+.calc-card { margin: 12px 0; }
 .calc-card .card-b { padding: 8px 8px 10px; }
 .calc-head { display: flex; gap: 4px; align-items: center; margin-bottom: 8px; }
 .calc-head .text-in { flex: 1; min-width: 0; }
@@ -650,3 +658,22 @@ body.col-dragging, body.col-dragging * { cursor: col-resize !important; user-sel
 @media print {
   .topbar, .research-banner, .d-left, .viewport, .an-tabs { display: none !important; }
 }
+
+/* ---------- first-visit introduction (Bay Designer) ---------- */
+.intro-card { position: relative; border: 1px solid var(--accent); border-radius: var(--radius); background: color-mix(in srgb, var(--accent) 9%, var(--panel)); padding: 10px 12px 10px; margin-bottom: 14px; font-size: 12.5px; line-height: 1.45; }
+.intro-card p { margin: 6px 0 0; color: var(--text2); }
+.intro-h { font-weight: 700; font-size: 13.5px; padding-right: 22px; }
+.intro-x { position: absolute; top: 4px; right: 6px; border: 0; background: none; color: var(--muted); font-size: 18px; line-height: 1; cursor: pointer; padding: 2px 4px; }
+.intro-x:hover { color: var(--text); }
+.intro-ex { display: flex; flex-direction: column; gap: 5px; margin-top: 9px; }
+.intro-ex .btn { display: flex; flex-direction: column; align-items: flex-start; text-align: left; white-space: normal; height: auto; padding: 5px 9px; gap: 1px; }
+.intro-ex .btn span { font-size: 11.5px; font-weight: 400; color: var(--text2); }
+.solving .s-sub { color: #b4c0cc; font-weight: 400; margin-top: 2px; max-width: 360px; }
+/* bay designs in the Design Space side panel: one stacked row per design */
+.bay-list { display: flex; flex-direction: column; }
+.bay-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 8px; padding: 7px 4px; border-bottom: 1px dashed var(--line); font-size: 12.5px; }
+.bay-row.on { background: color-mix(in srgb, var(--accent) 14%, transparent); border-radius: 6px; }
+.bay-row .br-n { font-weight: 700; }
+.bay-row .br-x { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 2px 10px; font-size: 11.5px; color: var(--text2); }
+.bay-row .br-x b { font-family: var(--mono); font-weight: 600; }
+.bay-row .btn { align-self: start; }

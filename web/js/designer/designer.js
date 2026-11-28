@@ -1,6 +1,6 @@
 // Module 1: Bay Designer.
 import { $, $$, h, esc, toast, debounce, downloadText, store } from '../lib/dom.js';
-import { api } from '../lib/api.js';
+import { api, IN_BROWSER } from '../lib/api.js';
 import { loadShapes, loadDataset } from '../lib/data.js';
 import { fmt, fmtFixed, len, ecFromSolver, ecFromDataset, ecUnit, ecBay, getUnits, onUnits, LB_TO_KG, FT_TO_M } from '../lib/units.js';
 import { METHOD_COLORS, METHOD_LABELS, GRADIENT } from '../lib/colormap.js';
@@ -16,6 +16,13 @@ const STATE_SHORT = { initial: 'Initial design', infill: 'Upsize infills', girde
 const STATE_KEYS = ['initial', 'infill', 'girder', 'conc', 'steel', 'best'];
 const STATE_COLOR = { initial: '#8b98a5', infill: '#85C1E9', girder: '#FCAE2E', conc: '#E57373', steel: '#4178BE', best: '#A3B376', check: '#ffffff' };
 
+// first-visit examples, one per outcome in the published data (composite / NWC / 3" deck / 50 % / residence)
+const EXAMPLES = [
+  { label: '30 × 30 ft composite', note: 'too lively as built; heavier steel is the lowest-carbon fix', p: { system: 'composite', g: 30, i: 30 } },
+  { label: '30 × 45 ft composite', note: 'long infills; extra concrete topping is the fix', p: { system: 'composite', g: 30, i: 45 } },
+  { label: '40 × 40 ft non-composite', note: 'heavy enough to pass as built', p: { system: 'noncomposite', g: 40, i: 40 } },
+];
+const REPO = 'https://github.com/farrowsky/parafloor';
 const DEFAULTS = { system: 'composite', mode: 'optimize', g: 30, i: 30, ninf: null, slab: null, gage: null, conc: 0, deck: 3, pcc: 50, use: 3, clear: 3, fl: 200, fw: 200, is: null, gs: null, ci: null, cg: null, si: null, sg: null, view: 'best' };
 // member-check overrides: state key -> request field (composite member check only; null = the solver's value)
 const MEMBER_OVR = { ci: 'camber_infill', cg: 'camber_girder', si: 'studs_infill', sg: 'studs_girder' };
@@ -44,6 +51,7 @@ export function createDesigner(root, ctx) {
         <div class="vp-hud" id="vpHud"></div>
         <div class="vp-bottom" id="vpBottom"></div>
         <div class="vp-overlay" id="vpOverlay"></div>
+        <div class="vp-msg" id="vpMsg" hidden></div>
       </div>
     </div>
     <aside class="d-right" id="dOut"><div class="muted" style="padding:10px">Starting the solver…</div></aside>
@@ -103,8 +111,8 @@ export function createDesigner(root, ctx) {
   function spanField(key, label, hint) {
     return `<div class="field" data-f="${key}">
       <div class="field-label"><span>${label}${help(hint)}</span><span class="hint" id="${key}M"></span></div>
-      <div class="range-row"><input type="range" min="6" max="60" step="1" id="${key}R" aria-label="${label}">
-      <div class="num-box"><input type="number" min="6" max="60" step="1" id="${key}N" aria-label="${label} in feet"><span>ft</span></div></div>
+      <div class="range-row"><input type="range" min="6" max="60" step="1" id="${key}R" aria-label="${label.replace(/<[^>]+>/g, '')}">
+      <div class="num-box"><input type="number" min="6" max="60" step="1" id="${key}N" aria-label="${label.replace(/<[^>]+>/g, '')} in feet"><span>ft</span></div></div>
     </div>`;
   }
 
@@ -112,6 +120,15 @@ export function createDesigner(root, ctx) {
     const bu = window.__msveMeta?.systems?.composite?.building_uses || {};
     const useName = (k) => (bu[k] || [])[0] || ['', 'Paper office', 'Electronic office', 'Residence', 'Assembly area'][k];
     $('#dIn', root).innerHTML = `
+      ${store.get('intro.hidden', false) ? '' : `<div class="intro-card" id="intro">
+        <button type="button" class="intro-x" id="introX" aria-label="Hide this introduction" title="Hide">×</button>
+        <div class="intro-h">Start here</div>
+        <p>Pick a bay and a floor system. The paper's solver sizes the infill beams and girders for strength and deflection, then checks
+          walking vibration (AISC Design Guide 11, 0.5 %g). If the floor is too lively it tries each fix (heavier infills, girders, both,
+          or extra concrete topping) and keeps the one with the least embodied carbon. The result is on the right; the bay is drawn in 3D.</p>
+        <div class="intro-ex">${EXAMPLES.map((e, n) => `<button type="button" class="btn btn-sm" data-ex="${n}"><b>${esc(e.label)}</b><span>${esc(e.note)}</span></button>`).join('')}</div>
+        <p class="tiny muted" style="margin:8px 0 0">All 40,344 published designs are in the Design Space tab. <a href="${REPO}" target="_blank" rel="noopener">Source code</a> · <a href="#/about">About the paper</a></p>
+      </div>`}
       <div class="quick-card stale-dim" id="quick" aria-live="polite" hidden></div>
       <div class="panel-title">Floor system</div>
       <div class="seg seg-block" id="sysSeg" style="margin-bottom:12px">
@@ -207,6 +224,12 @@ export function createDesigner(root, ctx) {
     $('#flN', R).onchange = (e) => set({ fl: Math.max(20, Math.min(2000, +e.target.value || 200)) });
     $('#fwN', R).onchange = (e) => set({ fw: Math.max(20, Math.min(2000, +e.target.value || 200)) });
     $('#runBtn', R).onclick = () => run(true);
+    $('#introX', R)?.addEventListener('click', () => { store.set('intro.hidden', true); $('#intro', R)?.remove(); });
+    $$('[data-ex]', R).forEach(b => b.onclick = () => {
+      const e = EXAMPLES[+b.dataset.ex];
+      set({ ...DEFAULTS, ...e.p, mode: 'optimize', view: 'best' }, { quiet: true });
+      run();
+    });
     $('#autoChk', R).onchange = (e) => { S.auto = e.target.checked; store.set('auto', S.auto); if (S.auto) run(); };
     for (const k of Object.keys(MEMBER_OVR)) {
       $(`#${k}N`, R).onchange = (e) => {
@@ -357,11 +380,14 @@ export function createDesigner(root, ctx) {
   }
 
   // ------------------------------------------------------------------ solver
-  const runSoon = debounce(() => run(), 650);
+  // Auto waits for a pause in the edits; a run in flight cannot be stopped, so changes made during it run once, next
+  const runSoon = debounce(() => run(), 1000);
   // static build: the in-browser engine reports what it is doing (loading Python, then solving)
+  let pyReadyAt = IN_BROWSER ? null : 0;
   window.addEventListener('msve-engine', (e) => {
-    const o = $('#vpOverlay .solving', root);
-    if (o && !e.detail.ready) o.lastChild.textContent = e.detail.text;
+    if (e.detail.ready) { pyReadyAt = performance.now(); return; }
+    const o = $('#vpOverlay .s-txt', root);
+    if (o) o.textContent = e.detail.text;
   });
 
   function autoBeams() {
@@ -414,7 +440,16 @@ export function createDesigner(root, ctx) {
       root.querySelector('.designer').classList.add('is-stale');
       if (!$('#staleB', root)) $('#dOut', root).insertAdjacentHTML('afterbegin', '<div class="stale-badge" id="staleB"><span class="spinner"></span>Recomputing — values below are for the previous inputs</div>');
     }
-    $('#vpOverlay', root).innerHTML = `<div class="solving"><span class="spinner"></span>Running the paper's ${S.system === 'composite' ? 'composite' : 'non-composite'} solver…</div>`;
+    const loadingPy = pyReadyAt === null;
+    $('#vpOverlay', root).innerHTML = `<div class="solving"><span class="spinner"></span><div><div class="s-txt">${loadingPy ? 'Loading Python in your browser (first run only)…' : `Running the paper's ${S.system === 'composite' ? 'composite' : 'non-composite'} solver…`}</div><div class="s-sub tiny"></div></div></div>`;
+    const tick = setInterval(() => {
+      const s = (performance.now() - t0) / 1000;
+      const sub = $('#vpOverlay .s-sub', root);
+      if (sub) sub.textContent = `${Math.floor(s)} s${pyReadyAt === null ? ' · the first run downloads Python, up to about 30 s' : s > 10 ? ' · some inputs, such as lightweight concrete on 1.5" deck, take up to a minute' : ''}`;
+      $('#runBtn', root).innerHTML = `<span class="spinner"></span> Solving… ${Math.floor(s)} s`;
+      const sb = $('#staleB', root);
+      if (pending && sb) sb.lastChild.textContent = 'Recomputing — your latest change runs as soon as this one finishes';
+    }, 1000);
     try {
       const sys = S.system;
       if (!calcInfo[sys]) {
@@ -434,12 +469,16 @@ export function createDesigner(root, ctx) {
         await matchDataset(res);
       }
       renderAll();
-      $('#runStat', root).textContent = res.ok ? `Solved in ${fmt(res.timing_s?.total ?? res._clientMs / 1000, 1)} s${res.timing_s?.total === undefined ? '' : ''}` : 'No design';
+      const wall = res._clientMs / 1000, solve = res.timing_s?.total;
+      const fromCache = solve !== undefined && solve > wall + 0.2;      // the server keeps finished designs; timing_s is the original solve
+      $('#runStat', root).textContent = res.ok ? `Done in ${fmt(wall, 1)} s${fromCache ? ' · cached' : loadingPy ? ' · first run, includes loading Python' : ''}` : 'No design';
+      $('#runStat', root).title = solve === undefined ? '' : fromCache ? `Already solved, so it came from the cache (the solve took ${fmt(solve, 1)} s)` : `Solver ${fmt(solve, 1)} s of the ${fmt(wall, 1)} s wait`;
     } catch (e) {
       if (e.status === 503) toast('The solver is busy with other designs — retrying in a moment…', 'err');
       else toast(`Solver request failed: ${e.message}`, 'err');
       if (e.status === 503) setTimeout(() => run(), 2500);
     } finally {
+      clearInterval(tick);
       running = false;
       $('#runBtn', root).disabled = false;
       $('#runBtn', root).textContent = "Run the paper's solver";
@@ -564,9 +603,16 @@ export function createDesigner(root, ctx) {
     const k = sel();
     if (result?.ok && k && shapes) {
       const m = modelFor(result, k);
-      if (m && m.infill.dims && m.girder.dims) bay.setModel(m);
+      if (m && m.infill.dims && m.girder.dims) { bay.setModel(m); shownBay = { g: result.request.girder_span, i: result.request.infill_span }; }
     }
+    // no design: say that the model on screen belongs to earlier inputs
+    const noDesign = !!result && !result.ok;
+    vp.classList.toggle('no-design', noDesign);
+    const vm = $('#vpMsg', root);
+    vm.hidden = !noDesign;
+    if (noDesign) vm.innerHTML = `<b>No design for these inputs</b><span>${shownBay ? `The bay drawn is the last one that solved (L<sub>g</sub> ${shownBay.g} × L<sub>j</sub> ${shownBay.i} ft), not these inputs.` : 'Nothing to draw.'}</span>`;
   }
+  let shownBay = null;
 
   // the verdict pill: vibration alone can pass while a strength or deflection check fails (Custom design)
   function verdictPill(pass, structural) {
@@ -668,6 +714,7 @@ export function createDesigner(root, ctx) {
 
     // validation summary
     html += validationCard(res, key);
+    html += '<!--CALCS-->';
 
     if (res.warnings?.length) html += `<div class="warn-box"><b>Note</b> — ${res.warnings.map(esc).join(' ')}</div>`;
 
@@ -680,7 +727,7 @@ export function createDesigner(root, ctx) {
     html += `<div class="tiny muted" style="margin-top:12px">Engine: <code>${esc(res.engine.notebook)}</code> solver cell, SHA-256 ${esc(res.engine.solver_cell_sha256.slice(0, 12))}… · Python ${esc(res.engine.python)}, numpy ${esc(res.engine.numpy)}, pandas ${esc(res.engine.pandas)}</div>`;
 
     const calcCard = calcInfo[res.system] ? `<div class="card calc-card"><div class="card-h">Calculations <span class="sub">${esc(STATE_SHORT[key])} · open any line for the calc</span></div><div class="card-b" id="calcBody"></div></div>` : '';
-    out.innerHTML = `${actions}<div class="stale-dim">${calcCard}${html}</div>`;
+    out.innerHTML = `${actions}<div class="stale-dim">${html.replace('<!--CALCS-->', calcCard)}</div>`;
     if (calcCard) {
       calcApi = mountCalcs($('#calcBody', out), {
         ci: calcInfo[res.system], cap, mode: S.mode, state: calcState,
