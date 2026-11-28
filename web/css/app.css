@@ -208,6 +208,23 @@ select:focus, .text-in:focus { border-color: var(--accent); }
 .labels-layer { position: absolute; inset: 0; pointer-events: none; overflow: hidden; z-index: 1; }
 /* toolbars, cards and messages sit above the 3D labels */
 .vp-toolbar, .vp-hud, .vp-bottom, .vp-overlay, .vp-msg { z-index: 2; }
+/* design-state strip under the 3D view: Initial ⇄ Best with the mitigation paths between, and what changed */
+.state-strip { flex: none; display: flex; flex-direction: column; gap: 6px; padding: 8px 12px 9px; border-top: 1px solid var(--line); background: var(--bg2); }
+.state-strip[hidden] { display: none; }
+.vs-row { display: flex; gap: 6px; align-items: stretch; flex-wrap: wrap; }
+.vs-swap { border: 1px solid var(--line2); background: var(--panel); color: var(--text); border-radius: 8px; padding: 0 11px; font-size: 16px; cursor: pointer; }
+.vs-swap:hover { border-color: var(--accent); }
+.vs-seg { display: flex; flex-wrap: wrap; gap: 2px; padding: 3px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; flex: 1 1 auto; min-width: 0; }
+.vs-seg button { display: inline-flex; align-items: center; gap: 5px; border: 0; background: transparent; color: var(--text2); padding: 5px 9px; border-radius: 6px; cursor: pointer; font-size: 12px; font-weight: 600; white-space: nowrap; }
+.vs-seg button.end { color: var(--text); font-size: 12.5px; }
+.vs-seg button:hover:not(:disabled) { color: var(--text); background: color-mix(in srgb, var(--accent) 12%, transparent); }
+.vs-seg button.on { background: color-mix(in srgb, var(--accent) 28%, transparent); color: var(--text); }
+.vs-seg button:disabled { opacity: .4; cursor: default; }
+.vs-sep { display: inline-flex; flex-wrap: wrap; gap: 2px; padding: 0 4px; margin: 0 2px; border-left: 1px solid var(--line2); border-right: 1px solid var(--line2); }
+.vs-dot { width: 7px; height: 7px; border-radius: 50%; flex: none; }
+.vs-delta { font-size: 12px; color: var(--text2); line-height: 1.45; }
+.vs-delta:empty { display: none; }
+.vs-delta b { color: var(--text); }
 .viewport.no-design canvas { filter: grayscale(1); opacity: .35; }
 .viewport.no-design .labels-layer { display: none; }
 .vp-msg { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); max-width: min(440px, calc(100% - 24px)); display: flex; flex-direction: column; gap: 3px;

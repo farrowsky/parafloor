@@ -53,6 +53,7 @@ export function createDesigner(root, ctx) {
         <div class="vp-overlay" id="vpOverlay"></div>
         <div class="vp-msg" id="vpMsg" hidden></div>
       </div>
+      <div class="state-strip" id="vpStates" hidden></div>
     </div>
     <aside class="d-right" id="dOut"><div class="muted" style="padding:10px">Starting the solver…</div></aside>
   </div>
@@ -599,6 +600,7 @@ export function createDesigner(root, ctx) {
     renderResults();
     renderTools();
     renderHud();
+    renderStates();
     renderAnalysis();
     const k = sel();
     if (result?.ok && k && shapes) {
@@ -808,8 +810,8 @@ export function createDesigner(root, ctx) {
       const p = res.states[k]?._path;
       if (!p || p.length < 2 || !init?._applies) continue;
       const step = (q, i) => ({
-        x: q['Peak Acceleration'], y: ecFromSolver(q['Embodied Carbon Scaled']).v,
-        tip: `<b style="color:${STATE_COLOR[k]}">${esc(STATE_SHORT[k])}</b> <span class="tt-s">step ${i} of ${p.length}</span>
+        x: q['Peak Acceleration'], y: ecFromSolver(q['Embodied Carbon Scaled']).v, key: res.captured[k] ? k : undefined,
+        tip: `<b style="color:${STATE_COLOR[k]}">${esc(STATE_SHORT[k])}</b> <span class="tt-s">step ${i} of ${p.length}${res.captured[k] ? ' · click to show this path\'s design' : ''}</span>
           <div>${esc(q['Infill Sizes'])} / ${esc(q['Girder Sizes'])}${q['Additional Topping'] ? ` · +${q['Additional Topping']}" topping` : ''}</div>
           <div>${paTxt(q['Peak Acceleration'])} · ${ecTxt(q['Embodied Carbon Scaled'])}</div>`,
       });
@@ -968,6 +970,79 @@ export function createDesigner(root, ctx) {
     const st = $('#stSl', root);
     if (st) st.oninput = (e) => { bay.setStepHz(+e.target.value); $('#stV', root).textContent = fmt(+e.target.value, 2) + ' Hz'; };
   }
+
+  // ------------------------------------------------------------------ design-state bar (on the 3D view)
+  // Initial and Best at the ends, the mitigation paths between them (each starts from the initial design and is tried
+  // on its own), a swap button for the two ends, and what changed from the initial design.
+  const swapPair = () => [S.mode === 'check' ? 'check' : 'initial', 'best'];
+  function stateKeys() { return S.mode === 'check' ? ['check', ...STATE_KEYS] : STATE_KEYS; }
+  const viewable = (k) => !!(result?.ok && result.captured?.[k] && stateSummary(result, k).applies);
+  function showState(k) {
+    if (!viewable(k) || k === S.view) return;
+    S.view = k; writeHash(); renderAll();
+  }
+  function stepState(dir) {
+    const ks = stateKeys().filter(viewable);
+    const i = ks.indexOf(sel());
+    if (i < 0 || !ks.length) return;
+    showState(ks[(i + dir + ks.length) % ks.length]);
+  }
+  function swapState() {
+    const [a, b] = swapPair();
+    showState(sel() === b ? a : b);
+  }
+  function renderStates() {
+    const el = $('#vpStates', root);
+    const key = sel();
+    if (!result?.ok || !key) { el.hidden = true; return; }
+    el.hidden = false;
+    const res = result, limit = res.captured[key].values.tolerance_limit ?? 0.5;
+    const NAME = { initial: 'Initial', infill: 'Upsize infills', girder: 'Upsize girders', conc: 'Add topping', steel: 'Infills + girders', best: 'Best ★', check: 'Your design' };
+    const TIP = {
+      check: 'The infill and girder you picked',
+      initial: 'Sized for strength and deflection only, before any vibration mitigation',
+      infill: 'From the initial design: heavier infill beams, one size at a time, until 0.5 %g is met',
+      girder: 'From the initial design: heavier girders, one size at a time, until 0.5 %g is met',
+      conc: 'From the initial design: extra concrete topping, step by step, until 0.5 %g is met',
+      steel: 'From the initial design: the lowest-carbon infill × girder pair that meets 0.5 %g',
+      best: 'The lowest-carbon design that meets 0.5 %g, from all the paths',
+    };
+    const chip = (k) => {
+      const ok = viewable(k), ss = ok ? stateSummary(res, k) : null;
+      const dot = ok ? `<i class="vs-dot" style="background:${ss.pa <= limit ? 'var(--pass)' : 'var(--fail)'}"></i>` : '';
+      return `<button data-vs="${k}" class="${k === key ? 'on' : ''}${k === 'initial' || k === 'best' || k === 'check' ? ' end' : ''}" ${ok ? '' : 'disabled'} title="${esc(TIP[k])}${ok ? '' : ' — not needed or no passing design on this path'}">${dot}${NAME[k]}</button>`;
+    };
+    const paths = S.mode === 'check' ? ['initial', 'infill', 'girder', 'conc', 'steel'] : ['infill', 'girder', 'conc', 'steel'];
+    const [a, b] = swapPair();
+    // what changed from the reference design (the optimizer's initial, or your design in Custom mode)
+    const ref = viewable(a) ? a : 'initial';
+    let delta = '';
+    const cur = stateSummary(res, key);
+    if (key === ref) {
+      delta = `${key === 'check' ? 'Your members' : 'Strength and deflection only'} · a<sub>p</sub> <b style="color:${cur.pa <= limit ? 'var(--pass)' : 'var(--fail)'}">${fmtFixed(cur.pa, 3)} %g</b>${cur.pa > limit ? ` (limit ${limit})` : ''}`;
+    } else if (viewable(ref)) {
+      const r0 = stateSummary(res, ref);
+      const mem = (lab, x0, x1) => x0 === x1 ? `<span class="muted">${lab} same</span>` : `${lab} <b class="mono">${esc(x0)} → ${esc(x1)}</b>`;
+      const e0 = r0.ec, e1 = cur.ec, dEc = e0 ? (e1 / e0 - 1) * 100 : null;
+      const same = key === 'best' ? paths.filter(p => viewable(p) && (() => { const q = stateSummary(res, p); return q.pa === cur.pa && q.ec === cur.ec; })()) : [];
+      delta = `${same.length ? `<span class="muted">= ${same.map(p => NAME[p]).join(', ')} ·</span> ` : ''}${mem('infill', r0.infill, cur.infill)} · ${mem('girder', r0.girder, cur.girder)}${cur.add ? ` · <b>+${cur.add}" topping</b>` : ''}
+        · a<sub>p</sub> ${fmtFixed(r0.pa, 3)} → <b style="color:${cur.pa <= limit ? 'var(--pass)' : 'var(--fail)'}">${fmtFixed(cur.pa, 3)} %g</b>${dEc === null ? '' : ` · carbon <b>${dEc >= 0 ? '+' : ''}${fmtFixed(dEc, 1)} %</b>`}`;
+    }
+    el.innerHTML = `<div class="vs-row">
+        <button class="vs-swap" id="vsSwap" title="Swap between ${NAME[a]} and Best (key B)" aria-label="Swap between ${NAME[a]} and Best">⇄</button>
+        <div class="vs-seg" role="group" aria-label="Design state">${chip(a)}<span class="vs-sep" title="Each mitigation path starts from the initial design">${paths.map(chip).join('')}</span>${chip(b)}</div>
+      </div>
+      <div class="vs-delta">${delta}</div>`;
+    $$('[data-vs]', el).forEach(btn => btn.onclick = () => showState(btn.dataset.vs));
+    $('#vsSwap', el).onclick = swapState;
+  }
+  // ← / → step through the design states, B swaps the two ends (not while typing in an input)
+  document.addEventListener('keydown', (e) => {
+    if (root.closest('[hidden]') || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.target.closest?.('input, textarea, select, [contenteditable], dialog[open]')) return;
+    if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') { stepState(e.key === 'ArrowRight' ? 1 : -1); e.preventDefault(); }
+    else if (e.key === 'b' || e.key === 'B') swapState();
+  });
 
   function renderHud() {
     const hud = $('#vpHud', root);
