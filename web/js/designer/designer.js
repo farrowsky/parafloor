@@ -23,7 +23,54 @@ const EXAMPLES = [
   { label: '40 × 40 ft non-composite', note: 'heavy enough to pass as built', p: { system: 'noncomposite', g: 40, i: 40 } },
 ];
 const REPO = 'https://github.com/farrowsky/parafloor';
-const LIMIT_PA = 0.5;   // the residential tolerance limit the published dataset was run with
+const LIMIT_PA = 0.5;
+// Plain-language glossary for the 3D view: every toolbar control, slider and readout (opened from "?" on the toolbar)
+const GLOSSARY = [
+  ['Overlay: colours on the slab', [
+    ['None', 'No colour: the slab is see-through so the steel, deck and studs read first.'],
+    ['Mode shape', 'How the floor bends in its first mode, from the solver\'s DG 11 beam and girder deflections: φ = (Δ<sub>g</sub> sin(πx/L<sub>g</sub>) + Δ<sub>j</sub> sin(πz/L<sub>j</sub>)) / (Δ<sub>j</sub> + Δ<sub>g</sub>). It is 1 at mid-bay, where DG 11 checks the floor.'],
+    ['Peak accel.', 'The solver\'s peak acceleration a<sub>p</sub> spread over the bay by the mode shape (a<sub>p</sub> × φ), with the 0.5 %g tolerance drawn as a contour. DG 11 reports one value at mid-bay; the spread is an illustration of where the floor moves most.'],
+    ['Deflection', 'The DG 11 static deflection Δ<sub>j</sub> + Δ<sub>g</sub> under the vibration load, shaped by the mode.'],
+  ]],
+  ['Motion', [
+    ['Still', 'No animation.'],
+    ['Vibrate', 'The floor moving at its frequency f<sub>n</sub>, slowed by Speed and exaggerated by Deflection ×.'],
+    ['Walk test', 'A walker crosses the bay, steps off and waits. The readout follows DG 11: the response at the walker builds up and decays as 1 − e<sup>−t/τ</sup>, with τ = 1/(2πβf<sub>n</sub>); its steady value at mid-bay is the solver\'s a<sub>p</sub>. A visual effect, not a time-history analysis.'],
+    ['Stomp', 'Click the floor: a ripple, and the readout shows a<sub>p</sub> × φ at that point.'],
+  ]],
+  ['View', [
+    ['3D, Plan', 'An angled view, and the bay from above with its dimensions.'],
+    ['Section', 'A cut across the bay through the slab, deck and girders. Move it with Cut.'],
+    ['Below', 'The underside: deck ribs, studs and connections.'],
+    ['Close-up', 'A corner of the bay: the girder, infill, deck and studs up close.'],
+  ]],
+  ['Show', [
+    ['Slab, Deck, Studs', 'Turn each part on or off. Studs follow the solver\'s count and the most per rib it assumed: one in every rib first, extras in pairs from the ends.'],
+    ['Neighbours', 'The eight surrounding bays, ghosted. DG 11 treats this bay as one of many in a continuous floor; nothing in them is designed.'],
+    ['B<sub>j</sub> / B<sub>g</sub>', 'DG 11\'s effective panel widths: the strip of floor that moves with the infill beams (B<sub>j</sub>) and with the girders (B<sub>g</sub>). They set how much floor weight W resists the walking force, and they often reach into the neighbouring bays.'],
+    ['X-ray', 'See-through slab and deck.'],
+    ['Labels, Dims', 'Member tags (shape, studs, camber) and plan dimensions.'],
+    ['Columns', 'Short column stubs at the corners, for context only (not designed).'],
+  ]],
+  ['Sliders', [
+    ['Deflection ×', 'How much the motion is exaggerated on screen. Real deflections are fractions of an inch.'],
+    ['Speed', 'Slow-motion factor for Vibrate and Walk test.'],
+    ['Cut', 'Where the section cuts the bay, along the girders.'],
+    ['Pace', 'Walk test only: walking pace, 1.6 to 2.2 steps a second (the range DG 11 considers).'],
+  ]],
+  ['Readouts', [
+    ['a<sub>p</sub> (%g)', 'Peak acceleration from walking, as a percent of gravity: a<sub>p</sub>/g = P<sub>o</sub>e<sup>−0.35f<sub>n</sub></sup> / (βW). The check passes when it is at or below the limit (0.5 %g for residences, from the solver\'s occupancy table).'],
+    ['f<sub>n</sub>', 'The floor\'s fundamental frequency, f<sub>n</sub> = 0.18 √(g / (Δ<sub>j</sub> + Δ<sub>g</sub>)). DG 11 asks for more than 3 Hz.'],
+    ['Δ<sub>j</sub> / Δ<sub>g</sub>', 'Mid-span deflections of the infill beams and the girders under the DG 11 vibration load.'],
+    ['W', 'The effective weight of floor that moves: the beam and girder panel weights, combined in proportion to their deflections.'],
+    ['β', 'Damping, a fraction of critical: from the occupancy table, or yours under What-if.'],
+  ]],
+  ['Design states (under the 3D view)', [
+    ['Initial → Best', 'Initial is sized for strength and deflection only. Each mitigation path starts from it and is tried on its own; Best is the lowest-carbon one that meets the limit. ⇄ or B swaps Initial and Best; ← and → step through the states.'],
+    ['Steps', 'Upsize infills, Upsize girders and Add topping go one step at a time. The slider (or [ and ]) previews the members and topping at each step; the solver keeps studs, camber and vibration values only for the last one.'],
+    ['Highlights', 'Members that differ from the initial design glow and their labels say what they replaced; added topping is tinted.'],
+  ]],
+];   // the residential tolerance limit the published dataset was run with
 const DEFAULTS = { system: 'composite', mode: 'optimize', g: 30, i: 30, ninf: null, slab: null, gage: null, conc: 0, deck: 3, pcc: 50, use: 3, clear: 3, fl: 200, fw: 200, is: null, gs: null, ci: null, cg: null, si: null, sg: null, dmp: null, es: null, ed: null, est: null, ecc: null, view: 'best' };
 // what-if inputs: state key -> request field (either mode; null = the paper's value)
 const WHATIF = { dmp: 'damping', es: 'ec_steel', ed: 'ec_deck', est: 'ec_studs', ecc: 'ec_conc' };
@@ -63,6 +110,10 @@ export function createDesigner(root, ctx) {
     </div>
     <aside class="d-right" id="dOut"><div class="muted" style="padding:10px">Starting the solver…</div></aside>
   </div>
+  <dialog class="dlg gloss-dlg" id="glossDlg" aria-label="What the 3D view shows">
+    <div class="gloss-h"><b>What the 3D view shows</b><button type="button" class="icon-btn sm" id="glossX" aria-label="Close">✕</button></div>
+    <div class="gloss-b">${GLOSSARY.map(([h, items]) => `<h4>${h}</h4><dl>${items.map(([t, d]) => `<dt>${t}</dt><dd>${d}</dd>`).join('')}</dl>`).join('')}</div>
+  </dialog>
   <dialog class="dlg an-dlg" id="anDlg" aria-label="Engine details">
     <div class="analysis" id="an">
       <div class="an-tabs" id="anTabs"></div>
@@ -1178,8 +1229,10 @@ export function createDesigner(root, ctx) {
       grp('Overlay', [['concrete', 'None', 'No colour overlay: see-through concrete'], ['mode', 'Mode shape', 'DG 11 combined mode φ(x, z) from Δj and Δg'], ['accel', 'Peak accel.', 'a_p × φ: DG 11 peak acceleration distributed by the mode shape, with the 0.5 %g contour'], ['defl', 'Deflection', 'DG 11 static deflection Δj + Δg shaped by φ']], bay.floorMode, 'floor') +
       grp('Motion', [['still', 'Still'], ['vibrate', 'Vibrate', 'Animate the floor at its frequency fn (slowed)'], ['walk', 'Walk test', 'A walker crosses the bay, steps off onto the adjacent floor and waits while the response decays. The Peak accel. colours follow them: DG 11 a_p × φ at the walker × φ, building up and decaying as 1 − e^(−t/τ), τ = 1/(2πβfn); the steady value at mid-bay is the solver\'s a_p.']], bay.motion, 'motion') +
       grp('View', [['iso', '3D'], ['top', 'Plan'], ['section', 'Section', 'Cut through the slab, deck and girders'], ['under', 'Below', 'Underside: deck ribs and studs'], ['close', 'Close-up', 'Corner close-up of the connection and studs']], bay.view, 'view') +
+      `<div class="vp-group"><button id="glossBtn" title="What every control and readout in the 3D view means" aria-label="What the 3D view shows">?</button></div>` +
       grp('Show', [['slab', 'Slab'], ['deck', 'Deck'], ['studs', 'Studs'], ['ghosts', 'Neighbours', 'Ghost the eight surrounding bays: DG 11 treats this as an interior bay of a continuous floor'], ['panels', 'Bj / Bg', 'DG 11 effective panel widths: the strips of floor (reaching into the neighbouring bays) whose weight moves with the beams (B_j) and with the girders (B_g)'], ['xray', 'X-ray', 'See-through slab and deck'], ['labels', 'Labels'], ['dims', 'Dims'], ['columns', 'Columns']], (v) => L[v], 'layer');
     $('#sideBtn', tb).onclick = () => { root.querySelector('.designer').classList.toggle('show-side'); renderTools(); };
+    $('#glossBtn', tb).onclick = () => $('#glossDlg', root).showModal();
     $$('[data-floor]', tb).forEach(b => b.onclick = () => { bay.setFloorMode(b.dataset.floor); renderTools(); renderHud(); });
     $$('[data-motion]', tb).forEach(b => b.onclick = () => { bay.setMotion(b.dataset.motion); walk = null; renderTools(); renderHud(); });
     $$('[data-view]', tb).forEach(b => b.onclick = () => { bay.setView(b.dataset.view); renderTools(); });
@@ -1473,6 +1526,9 @@ export function createDesigner(root, ctx) {
     return html;
   }
 
+  // glossary dialog: close button and backdrop
+  $('#glossX', root).onclick = () => $('#glossDlg', root).close();
+  $('#glossDlg', root).addEventListener('click', (e) => { if (e.target === e.currentTarget) e.currentTarget.close(); });
   // close the engine-details dialog on a backdrop click
   $('#anDlg', root).addEventListener('click', (e) => { if (e.target === e.currentTarget) e.currentTarget.close(); });
 

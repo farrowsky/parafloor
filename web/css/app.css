@@ -702,6 +702,16 @@ table.cmp th, table.cmp td { padding: 4px 6px; border-bottom: 1px solid var(--li
 table.cmp th { font-weight: 600; white-space: nowrap; }
 table.cmp td:first-child { white-space: nowrap; }
 table.cmp td:nth-child(2), table.cmp th:nth-child(2) { background: color-mix(in srgb, var(--accent) 7%, transparent); }
+/* glossary for the 3D view */
+.dlg.gloss-dlg { width: min(720px, 94vw); max-width: none; max-height: 86vh; overflow: hidden; display: none; }
+.dlg.gloss-dlg[open] { display: flex; flex-direction: column; }
+.gloss-h { display: flex; align-items: center; justify-content: space-between; padding: 12px 16px; border-bottom: 1px solid var(--line); }
+.gloss-b { overflow: auto; padding: 4px 18px 16px; font-size: 13px; line-height: 1.5; }
+.gloss-b h4 { margin: 14px 0 4px; font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+.gloss-b dl { display: grid; grid-template-columns: max-content 1fr; gap: 4px 14px; margin: 0; }
+.gloss-b dt { font-weight: 650; white-space: nowrap; }
+.gloss-b dd { margin: 0; color: var(--text2); }
+@media (max-width: 640px) { .gloss-b dl { grid-template-columns: 1fr; } .gloss-b dd { margin-bottom: 6px; } }
 /* how a design state was reached */
 .path-story { margin-top: 8px; font-size: 12.5px; line-height: 1.5; color: var(--text2); }
 .path-story .ps-h { display: block; font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin-bottom: 2px; }
