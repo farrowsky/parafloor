@@ -25,5 +25,5 @@ is a structural design, a code check, a specification, or professional engineeri
    are built from the solver's AISC Design Guide 11 quantities (mode shape from the beam and girder deflections, peak
    acceleration at mid-bay). DG 11 itself reports one peak acceleration at mid-bay.
 6. **No warranty, no liability.** The software and its output are provided "as is", without warranty of any kind,
-   express or implied, under the MIT License. In no event shall the authors, The Pennsylvania State University or any
+   express or implied, under the MIT License. In no event shall the authors or any
    contributor be liable for any claim, damages or other liability arising from the use of this tool or its output.

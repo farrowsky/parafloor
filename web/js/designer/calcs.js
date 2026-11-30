@@ -175,7 +175,7 @@ export function renderChecks(calcmap, cap, inputs, { mode = 'optimize' } = {}) {
   let html = `<div class="row" style="gap:14px;flex-wrap:wrap;margin-bottom:10px">
     <span>Strength and deflection: ${sp ? '<span class="pill pass">all pass</span>' : '<span class="pill fail">fail</span>'}</span>
     <span>Vibration (DG 11, a<sub>p</sub>/g ≤ ${vals.tolerance_limit} %g): ${vals.vibration_check === false ? '<span class="pill fail">fails</span>' : '<span class="pill pass">passes</span>'} <span class="muted small">${fmt(vals.peak_acceleration, 3)} %g</span></span></div>
-    <div class="muted small" style="margin-bottom:8px">LRFD (AISC 360): demands from 1.4D and 1.2D + 1.6L; capacities are design strengths φM<sub>n</sub> / φV<sub>n</sub>. Construction-stage checks use the bare steel with wet concrete (unshored). Pass / fail is the solver's own boolean for each check (variable on the right); demand, capacity and utilisation are shown for reading.</div>`;
+    <div class="muted small" style="margin-bottom:8px">LRFD (AISC 360): demands from 1.4D and 1.2D + 1.6L; capacities are design strengths φM<sub>n</sub> / φV<sub>n</sub>.${'Infill_Case_Label' in vals || 'Sigma_Qn_II' in vals ? ' Construction-stage checks use the bare steel with wet concrete (unshored).' : ' Non-composite: every check uses the bare steel section.'} Pass / fail is the solver's own boolean for each check (variable on the right); demand, capacity and utilisation are shown for reading.</div>`;
   html += group('Infill beam', calcmap.checks.infill);
   html += group('Girder', calcmap.checks.girder);
   if (mode === 'check') {

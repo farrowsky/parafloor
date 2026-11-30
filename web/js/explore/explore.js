@@ -468,13 +468,14 @@ export function createExplorer(root, ctx) {
   }
 
   // ---------------------------------------------------------------- figures
+  const FIG_CREDIT = 'From Farrow, Brown and Solnosky, <i>Carbon-Efficient Design Strategies for Mitigating Footfall Vibration in Steel Framed Floor Systems</i>, Engineering Structures (2026, in press).';
   async function loadFigs() { if (!figs) figs = await fetch('data/figures.json').then(r => r.json()); return figs; }
   async function renderGallery() {
     await loadFigs();
     renderInputs();
     $('#xTitle', root).textContent = 'Figures from the paper';
     $('#xCount', root).textContent = `${figs.figures.length} figures`;
-    $('#xFoot', root).innerHTML = '<span>Click a figure to zoom (scroll / drag / double-click to reset)</span>';
+    $('#xFoot', root).innerHTML = `<span>Click a figure to zoom (scroll / drag / double-click to reset) · ${FIG_CREDIT}</span>`;
     const gal = h('div', { class: 'gallery' });
     gal.style.height = '100%';
     for (const f of figs.figures) {
@@ -501,7 +502,7 @@ export function createExplorer(root, ctx) {
       <a class="btn btn-sm" href="${f.full}" target="_blank" rel="noopener">Full size</a>
       <button class="btn btn-sm" id="lbClose" aria-label="Close">✕</button></div>
       <div class="lb-stage" id="lbStage"><img id="lbImg" src="${f.svg || f.full}" alt="Figure ${num}"></div>
-      <div class="lb-foot"><b>Figure ${num}.</b> ${esc(f.caption)}${pre.note ? `<div class="why">${esc(pre.note)}</div>` : ''}</div>`;
+      <div class="lb-foot"><b>Figure ${num}.</b> ${esc(f.caption)}${pre.note ? `<div class="why">${esc(pre.note)}</div>` : ''}<div class="why">${FIG_CREDIT}</div></div>`;
     const img = $('#lbImg', lb), st = $('#lbStage', lb);
     let s = 1, tx = 0, ty = 0;
     const apply = () => { img.style.transform = `translate(${tx}px, ${ty}px) scale(${s})`; };

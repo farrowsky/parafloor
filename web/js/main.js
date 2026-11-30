@@ -103,7 +103,7 @@ async function renderAbout() {
         <li><b>Inputs outside the study</b> (spans outside 10–50 ft, other occupancies, other composite levels) run the same solver, but
           the paper made no claims about them and they have not been reviewed.</li>
         <li><b>No warranty and no liability.</b> The software and results are provided "as is", without warranty of any kind, under the
-          MIT License. The authors, The Pennsylvania State University and any contributors are not liable for any claim, damage or
+          MIT License. The authors and any contributors are not liable for any claim, damage or
           other liability arising from the use of this tool or its output.</li>
         <li><b>Not endorsed.</b> References to AISC, SDI or any manufacturer describe data the study used; they do not imply
           endorsement of this tool.</li>

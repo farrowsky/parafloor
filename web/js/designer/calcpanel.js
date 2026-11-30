@@ -2,7 +2,7 @@
 // grouped and collapsed. Opening one shows the solver's own line as a Mathcad-style region
 // (symbols := expression, the same with values and units substituted, = the captured value).
 import { esc } from '../lib/dom.js';
-import { fmt } from '../lib/units.js';
+import { fmt, fmtFixed } from '../lib/units.js';
 import * as C from './calcs.js';
 import { region, symHTML, unitOf, num, splitAssign, parse, one } from './mathcad.js';
 
@@ -117,7 +117,7 @@ function groupStatus(g, ci, cap) {
     return fail ? `<span class="pill fail">${fail} fail</span>` : `<span class="pill pass">all ${n} pass</span>`;
   }
   if (g.id === 'vibration' && 'vibration_check' in vals) {
-    return `<span class="tiny muted">${num(vals.peak_acceleration)} %g</span> ${vals.vibration_check ? '<span class="pill pass">pass</span>' : '<span class="pill fail">fail</span>'}`;
+    return `<span class="tiny muted">${fmtFixed(vals.peak_acceleration, 3)} %g</span> ${vals.vibration_check ? '<span class="pill pass">pass</span>' : '<span class="pill fail">fail</span>'}`;
   }
   return '';
 }

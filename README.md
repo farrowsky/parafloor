@@ -79,14 +79,6 @@ engine/paper/*.ipynb ──exec cells, unmodified──▶ sizer_and_calc()     
 4. **Visualised, not re-derived.** The browser only draws. Deflection limits written inline in the solver's checks
    (`min(L/360, 1 in)`, `L/240`) are shown next to the solver's own pass/fail booleans.
 
-### Found by the validation
-
-The validation found one reporting quirk in the published composite notebook. In cell 1, line 1809 (`concrete_upsizing`),
-`"Infill Case Label"` is built with `expand_girder(...)` on an infill-indexed array, so the *Mitigated Conc* frame can
-show the PNA case label of the wrong shape. It is descriptive only: the infill moment capacity on the same row uses
-`expand_infill` and validates. The tool shows the captured (correct) label and flags the difference. It does not edit
-the solver.
-
 ---
 
 ## Repository layout

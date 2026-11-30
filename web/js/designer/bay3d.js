@@ -1188,6 +1188,11 @@ export class Bay3D {
     }
     // keep labels from sitting on top of each other: a label that overlaps one already placed moves down below it
     const placed = [];
+    const box = this.el.getBoundingClientRect();
+    const obstacles = [...this.el.querySelectorAll('.hud-card, .vp-group, .vp-bottom > *, .vp-prev:not([hidden])')].map(e => {
+      const r = e.getBoundingClientRect();
+      return { l: r.left - box.left, r: r.right - box.left, t: r.top - box.top, b: r.bottom - box.top };
+    }).filter(o => o.r > o.l);
     for (const l of this.labels) {
       if (l.el.style.display === 'none' || !l.w) continue;
       const dy = l.kind === 'dim' ? l.h / 2 : l.h;         // .lbl sits above its point; .lbl.dim is centred on it
@@ -1197,6 +1202,12 @@ export class Bay3D {
         if (!hit) break;
         top = hit.b + 2;
       }
+      // keep clear of the cards and toolbars drawn over the view: slide left out from under them
+      let x = l.x;
+      for (const o of obstacles) {
+        if (x - l.w / 2 < o.r && x + l.w / 2 > o.l && top < o.b && top + l.h > o.t) x = Math.max(l.w / 2 + 2, o.l - l.w / 2 - 4);
+      }
+      l.x = x;
       placed.push({ l: l.x - l.w / 2, r: l.x + l.w / 2, t: top, b: top + l.h });
       l.el.style.left = `${l.x}px`;
       l.el.style.top = `${top + dy}px`;

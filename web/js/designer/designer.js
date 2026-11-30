@@ -893,7 +893,7 @@ export function createDesigner(root, ctx) {
       html += `<button class="state${k === key ? ' on' : ''}${na ? ' na' : ''}" data-st="${k}" ${na ? 'disabled' : ''} title="${tipTxt}">
         <span class="s-name"><span class="dot" style="color:${STATE_COLOR[k]}"></span>${esc(STATE_SHORT[k])}${k === 'best' ? ' <span class="star">★</span>' : ''}${!na && ss.pa <= limit ? '' : ''}</span>
         <span class="s-val">${na ? '' : `<b style="color:${ss.pa <= limit ? 'var(--pass)' : 'var(--fail)'}">${fmtFixed(ss.pa, 3)} %g</b>${fmtFixed(e.v, 2)} <span class="muted">${e.u}</span>`}</span>
-        <span class="s-mem">${na ? `<span class="muted" style="font-family:var(--font)">${why}</span>` : `<span class="muted" style="font-family:var(--font)">infill</span> ${esc(ss.infill)} <span class="muted" style="font-family:var(--font)">girder</span> ${esc(ss.girder)}${ss.add ? ` · +${ss.add}" topping` : ''}${ss.upsizes ? ` · ${ss.upsizes} upsizes` : ''}${stillFails ? '<br><span style="color:var(--fail);font-family:var(--font)">✗ ran out of larger shapes — still above the limit</span>' : ''}`}</span>
+        <span class="s-mem">${na ? `<span class="muted" style="font-family:var(--font)">${why}</span>` : `<span class="muted" style="font-family:var(--font)">infill</span> ${esc(ss.infill)} <span class="muted" style="font-family:var(--font)">girder</span> ${esc(ss.girder)}${ss.add ? ` · +${len.in(ss.add)} topping` : ''}${ss.upsizes ? ` · ${ss.upsizes} upsizes` : ''}${stillFails ? '<br><span style="color:var(--fail);font-family:var(--font)">✗ ran out of larger shapes — still above the limit</span>' : ''}`}</span>
       </button>`;
     }
     html += `</div></div></div>`;
@@ -924,7 +924,7 @@ export function createDesigner(root, ctx) {
     html += `<div class="card" style="margin-top:12px" id="sec-members"><div class="card-h">Members and slab</div><div class="card-b"><table class="member-table">
       ${memRow('Infill beams', m.infill)}${memRow('Girders', m.girder)}
       <tr><td>Deck</td><td>${esc(v.selected_deck || '')}<div class="tiny muted">deck ${fmt(v.selected_deck_SW, 2)} psf · slab ${fmt(v.Final_Slab_SW, 1)} psf</div></td></tr>
-      <tr><td>Slab</td><td><b>${fmt(v.Deck_Type + v.selected_deck_topping_thickness + (v.Additional_Topping || 0), 2)}" total</b> = ${v.Deck_Type}" ribs + ${fmt(v.selected_deck_topping_thickness, 2)}" above${v.Additional_Topping ? ` + ${v.Additional_Topping}" added topping` : ''} · ${v.Conc_Type === 'LW' ? 'lightweight' : 'normal-weight'}</td></tr>
+      <tr><td>Slab</td><td><b>${len.in(v.Deck_Type + v.selected_deck_topping_thickness + (v.Additional_Topping || 0))} total</b> = ${len.in(v.Deck_Type, 1)} ribs + ${len.in(v.selected_deck_topping_thickness)} above${v.Additional_Topping ? ` + ${len.in(v.Additional_Topping)} added topping` : ''} · ${v.Conc_Type === 'LW' ? 'lightweight' : 'normal-weight'}</td></tr>
       <tr><td>Framing</td><td>${v.NumInfill} interior infill${v.NumInfill === 1 ? '' : 's'} at ${fmt(v.infill_spacing, 3)} ft</td></tr></table></div></div>`;
 
     // validation summary
@@ -1011,7 +1011,7 @@ export function createDesigner(root, ctx) {
           <div><dt>Frequency</dt><dd><b>${fmtFixed(summ.fn, 2)}</b> Hz</dd></div>
           <div><dt>Carbon</dt><dd><b>${fmtFixed(ec.v, 2)}</b> ${ec.u}</dd></div>
         </dl>
-        <div class="q-mem"><span class="muted">infill</span> ${esc(summ.infill)} <span class="muted">girder</span> ${esc(summ.girder)}${summ.add ? ` · +${summ.add}" topping` : ''}</div>
+        <div class="q-mem"><span class="muted">infill</span> ${esc(summ.infill)} <span class="muted">girder</span> ${esc(summ.girder)}${summ.add ? ` · +${len.in(summ.add)} topping` : ''}</div>
         ${C.cautions(result, summ.fn).map(c => `<div class="q-note">⚠ ${c.short}</div>`).join('')}
         ${result.variant ? '<div class="q-note">Includes values set by you.</div>' : ''}${open}`;
     }
@@ -1122,10 +1122,10 @@ export function createDesigner(root, ctx) {
         <span class="sw-lab">Show</span><div class="seg seg-sm" id="swY"><button data-v="pa" class="${sweepY === 'pa' ? 'on' : ''}">initial a<sub>p</sub></button><button data-v="ec" class="${sweepY === 'ec' ? 'on' : ''}">best carbon</button></div></div>
       <div class="chart-box" id="swChart"></div>
       <div class="legend">${[1, 2, 3, 4, 6, 5].filter(k => methods.includes(METHOD_COLORS[k])).map(k => `<span><i style="background:${METHOD_COLORS[k]}"></i>${METHOD_LABELS[k]}</span>`).join('')}</div>
-      <div class="tiny muted" style="margin-top:4px">${sweepBy === 'g' ? `L<sub>j</sub> = ${r.infill_span} ft` : `L<sub>g</sub> = ${r.girder_span} ft`}, ${r.conc_type ? 'LWC' : 'NWC'}, ${r.deck_type}" deck${r.system === 'composite' ? `, ${r.percent_comp} %` : ''}, from the published dataset${result.variant ? '; values you set are not applied here' : ''}. Colour: the lowest-carbon fix. Click a point to open that span.</div></div></div>`;
+      <div class="tiny muted" style="margin-top:4px">${sweepBy === 'g' ? `L<sub>j</sub> = ${len.ft(r.infill_span)}` : `L<sub>g</sub> = ${len.ft(r.girder_span)}`}, ${r.conc_type ? 'LWC' : 'NWC'}, ${r.deck_type}" deck${r.system === 'composite' ? `, ${r.percent_comp} %` : ''}, from the published dataset${result.variant ? '; values you set are not applied here' : ''}. Colour: the lowest-carbon fix. Click a point to open that span.</div></div></div>`;
     interactiveScatter($('#swChart', el), {
       series: [{ name: 'sweep', color: 'var(--muted)', line: true, size: 3.4, legend: false, points: pts }], legend: false, width: SMALL.width, height: 220,
-      xLabel: sweepBy === 'g' ? 'Girder span Lg (ft)' : 'Infill span Lj (ft)', yLabel: sweepY === 'pa' ? 'Initial a_p (%g)' : `Best carbon (${ecUnit()})`,
+      xLabel: `${sweepBy === 'g' ? 'Girder span Lg' : 'Infill span Lj'} (ft${getUnits() === 'si' ? ', the study grid' : ''})`, yLabel: sweepY === 'pa' ? 'Initial a_p (%g)' : `Best carbon (${ecUnit()})`,
       yLine: sweepY === 'pa' ? LIMIT_PA : undefined, yLineLabel: sweepY === 'pa' ? `${LIMIT_PA} %g` : undefined, yMin: sweepY === 'pa' ? 0 : undefined,
       onPick: (k) => { set(sweepBy === 'g' ? { g: +k } : { i: +k }, { quiet: true }); run(); },
     });
@@ -1149,7 +1149,7 @@ export function createDesigner(root, ctx) {
       const step = (q, i) => ({
         x: q['Peak Acceleration'], y: ecFromSolver(q['Embodied Carbon Scaled']).v, key: res.captured[k] ? `${k}#${i}` : undefined,
         tip: `<b style="color:${STATE_COLOR[k]}">${esc(STATE_SHORT[k])}</b> <span class="tt-s">step ${i} of ${p.length}${res.captured[k] ? ' · click to preview this step' : ''}</span>
-          <div>${esc(q['Infill Sizes'])} / ${esc(q['Girder Sizes'])}${q['Additional Topping'] ? ` · +${q['Additional Topping']}" topping` : ''}</div>
+          <div>${esc(q['Infill Sizes'])} / ${esc(q['Girder Sizes'])}${q['Additional Topping'] ? ` · +${len.in(q['Additional Topping'])} topping` : ''}</div>
           <div>${paTxt(q['Peak Acceleration'])} · ${ecTxt(q['Embodied Carbon Scaled'])}</div>`,
       });
       series.push({
@@ -1182,7 +1182,7 @@ export function createDesigner(root, ctx) {
       series.push({ name: STATE_SHORT[k], color: col, points: [{
         x: ss.pa, y: ecFromSolver(ss.ec).v, ring: k === key, size: halo ? 10 : k === key ? 6.5 : 5, key: k,
         tip: `<b style="color:${col}">${esc(STATE_SHORT[k])}</b>${k === 'best' ? ' ★' : ''}${halo ? ` <span class="tt-s">= ${bestOn.map(b => esc(STATE_SHORT[b])).join(', ')}</span>` : ''}${k === key ? ' <span class="tt-s">· shown</span>' : ''}
-          <div>${esc(ss.infill)} / ${esc(ss.girder)}${ss.add ? ` · +${ss.add}" topping` : ''}</div>
+          <div>${esc(ss.infill)} / ${esc(ss.girder)}${ss.add ? ` · +${len.in(ss.add)} topping` : ''}</div>
           <div>${paTxt(ss.pa)} · ${ecTxt(ss.ec)}</div>${k === key ? '' : '<div class="tt-s">click to view this state</div>'}` }] });
     }
     return { series, limit };
@@ -1377,7 +1377,7 @@ export function createDesigner(root, ctx) {
       const mem = (lab, x0, x1) => x0 === x1 ? `<span class="muted">${lab} same</span>` : `${lab} <b class="mono">${esc(x0)} → ${esc(x1)}</b>`;
       const e0 = r0.ec, e1 = cur.ec, dEc = e0 ? (e1 / e0 - 1) * 100 : null;
       const same = key === 'best' ? paths.filter(p => viewable(p) && (() => { const q = stateSummary(res, p); return q.pa === cur.pa && q.ec === cur.ec; })()) : [];
-      delta = `${same.length ? `<span class="muted">= ${same.map(p => NAME[p]).join(', ')} ·</span> ` : ''}${mem('infill', r0.infill, cur.infill)} · ${mem('girder', r0.girder, cur.girder)}${cur.add ? ` · <b>+${cur.add}" topping</b>` : ''}
+      delta = `${same.length ? `<span class="muted">= ${same.map(p => NAME[p]).join(', ')} ·</span> ` : ''}${mem('infill', r0.infill, cur.infill)} · ${mem('girder', r0.girder, cur.girder)}${cur.add ? ` · <b>+${len.in(cur.add)} topping</b>` : ''}
         · a<sub>p</sub> ${fmtFixed(r0.pa, 3)} → <b style="color:${cur.pa <= limit ? 'var(--pass)' : 'var(--fail)'}">${fmtFixed(cur.pa, 3)} %g</b>${dEc === null ? '' : ` · carbon <b>${dEc >= 0 ? '+' : ''}${fmtFixed(dEc, 1)} %</b>`}`;
     }
     const path = pathOf(key), n = path.length;
@@ -1385,7 +1385,7 @@ export function createDesigner(root, ctx) {
     if (n > 1 && stepI < n) {
       const row = path[stepI - 1], e = ecFromSolver(row['Embodied Carbon Scaled']), r0 = stateSummary(res, ref);
       const mem = (lab, x0, x1) => x0 === x1 ? `<span class="muted">${lab} same</span>` : `${lab} <b class="mono">${esc(x0)} → ${esc(x1)}</b>`;
-      delta = `<b>Step ${stepI} of ${n}:</b> ${mem('infill', r0.infill, row['Infill Sizes'])} · ${mem('girder', r0.girder, row['Girder Sizes'])}${row['Additional Topping'] ? ` · <b>+${fmt(row['Additional Topping'], 2)}" topping</b>` : ''}
+      delta = `<b>Step ${stepI} of ${n}:</b> ${mem('infill', r0.infill, row['Infill Sizes'])} · ${mem('girder', r0.girder, row['Girder Sizes'])}${row['Additional Topping'] ? ` · <b>+${len.in(row['Additional Topping'])} topping</b>` : ''}
         · a<sub>p</sub> <b style="color:${row['Peak Acceleration'] <= limit ? 'var(--pass)' : 'var(--fail)'}">${fmtFixed(row['Peak Acceleration'], 3)} %g</b> · f<sub>n</sub> ${fmtFixed(row['Fundamental Frequency'], 2)} Hz · ${fmtFixed(e.v, 2)} ${e.u}`;
     }
     const steps = n > 1 ? `<div class="vs-steps" title="Step through the path: the members and topping at each step (keys [ and ])">
