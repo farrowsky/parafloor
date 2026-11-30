@@ -16,13 +16,13 @@ const L = (x1, y1, x2, y2, { stroke = COL.text, w = 1, dash = '' } = {}) =>
   `<line x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}" stroke="${stroke}" stroke-width="${w}"${dash ? ` stroke-dasharray="${dash}"` : ''}/>`;
 const R = (x, y, w, h, { fill = 'none', stroke = 'none', sw = 1, op = 1 } = {}) =>
   `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${Math.max(0, w).toFixed(1)}" height="${Math.max(0, h).toFixed(1)}" fill="${fill}" stroke="${stroke}" stroke-width="${sw}"${op < 1 ? ` fill-opacity="${op}"` : ''}/>`;
-const svg = (w, h, body, label) => `<svg class="fig" viewBox="0 0 ${w} ${h}" role="img" aria-label="${esc(label)}" font-family="-apple-system,'Segoe UI',Roboto,Arial,sans-serif">${body}</svg>`;
+const svg = (w, h, body, label, attrs = '') => `<svg class="fig" viewBox="0 0 ${w} ${h}" role="img" aria-label="${esc(label)}"${attrs} font-family="-apple-system,'Segoe UI',Roboto,Arial,sans-serif">${body}</svg>`;
 const ARROW = `<defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="context-stroke"/></marker></defs>`;
 const arrow = (x1, y1, x2, y2, stroke = COL.text, w = 1.4) => `<line x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}" stroke="${stroke}" stroke-width="${w}" marker-end="url(#ah)"/>`;
 // horizontal dimension line with ticks and a centred label
 const dimH = (x1, x2, y, label, { color = COL.muted } = {}) =>
   L(x1, y, x2, y, { stroke: color }) + L(x1 - 3, y + 3, x1 + 3, y - 3, { stroke: color, w: 1.3 }) + L(x2 - 3, y + 3, x2 + 3, y - 3, { stroke: color, w: 1.3 }) +
-  T((x1 + x2) / 2, y - 4, label, { size: 10, anchor: 'middle', fill: color });
+  T((x1 + x2) / 2, y - 7, label, { size: 10, anchor: 'middle', fill: color });
 const dimV = (x, y1, y2, label, { color = COL.muted, side = 'right' } = {}) =>
   L(x, y1, x, y2, { stroke: color }) + L(x - 3, y1 + 3, x + 3, y1 - 3, { stroke: color, w: 1.3 }) + L(x - 3, y2 + 3, x + 3, y2 - 3, { stroke: color, w: 1.3 }) +
   T(side === 'right' ? x + 5 : x - 5, (y1 + y2) / 2 + 3.5, label, { size: 10, anchor: side === 'right' ? 'start' : 'end', fill: color });
@@ -68,6 +68,7 @@ export function framingPlan(v) {
   const leg = (sw, txt) => { b += sw(lx, ly) + T(lx + 26, ly + 4, txt, { size: 10.5 }); ly += 22; };
   leg((x, y) => L(x, y, x + 18, y, { stroke: COL.girder, w: 4 }), 'Girders (2)');
   leg((x, y) => L(x, y, x + 18, y, { stroke: COL.infill, w: 2.5 }), `Interior infills (${N})`);
+  leg((x, y) => L(x, y, x + 18, y, { stroke: COL.infill, w: 2, dash: '5 3' }), 'Infills on the column lines');
   leg((x, y) => R(x, y - 6, 18, 12, { fill: COL.trib, op: 0.4 }), `Infill tributary ${fmt(tribI, 3)} ft`);
   leg((x, y) => R(x, y - 6, 18, 12, { fill: COL.girder, op: 0.18 }), `Girder tributary ${fmt(n(v.Trib_IG) ?? Lj, 3)} ft`);
   b += T(lx + 26, ly - 9, '(half from this bay, shaded)', { size: 9, fill: COL.muted });
@@ -81,7 +82,7 @@ export function framingPlan(v) {
 
 // ---------------------------------------------------------------------------------------------------------------
 // beam: elevation with loads, shear and moment diagrams (values from the solver; diagram shape from the load type)
-export function beamDiagram({ title, span, kind, nLoads = 0, spacing = 0, Vu, Mu, phiMn, phiVn, loadTxt, color }) {
+export function beamDiagram({ title, span, kind, nLoads = 0, spacing = 0, Vu, Mu, phiMn, phiVn, loadTxt, color, swFactored = 0 }) {
   const W = 640, H = 330, x0 = 70, x1 = W - 40, Lpx = x1 - x0;
   const X = (x) => x0 + (x / span) * Lpx;
   // unit-load shapes, scaled so the peaks equal the solver's Vu and Mu
@@ -90,10 +91,11 @@ export function beamDiagram({ title, span, kind, nLoads = 0, spacing = 0, Vu, Mu
   let Mshape = (x) => x * (span - x) / 2;                  // UDL, w = 1
   let Vshape = (x) => span / 2 - x;
   if (kind === 'points' && nLoads > 0) {
-    const P = Array.from({ length: nLoads }, (_, q) => (q + 1) * spacing);
-    const Ra = nLoads / 2;                                  // symmetric equal point loads, P = 1
-    Mshape = (x) => Ra * x - P.filter(p => p < x).reduce((a, p) => a + (x - p), 0);
-    Vshape = (x) => Ra - P.filter(p => p < x).length;
+    const X0 = Array.from({ length: nLoads }, (_, q) => (q + 1) * spacing);
+    // the point load from V_u = n P / 2 + w L / 2, with w the factored self-weight (klf)
+    const w = swFactored || 0, P = Math.max(0, (Vu - w * span / 2) / (nLoads / 2));
+    Mshape = (x) => P * (nLoads / 2) * x - P * X0.filter(p => p < x).reduce((a, p) => a + (x - p), 0) + w * x * (span - x) / 2;
+    Vshape = (x) => P * (nLoads / 2 - X0.filter(p => p < x).length) + w * (span / 2 - x);
   }
   let mMax = 0, vMax = 0;
   for (let i = 0; i <= NP; i++) { const x = span * i / NP; mMax = Math.max(mMax, Mshape(x)); vMax = Math.max(vMax, Math.abs(Vshape(x))); }
@@ -101,7 +103,7 @@ export function beamDiagram({ title, span, kind, nLoads = 0, spacing = 0, Vu, Mu
   let b = ARROW;
   // elevation
   const yb = 62;
-  b += T(x0 - 60, 16, `<tspan font-weight="700">${esc(title)}</tspan>  <tspan fill="${COL.muted}">${esc(loadTxt)}</tspan>`, { size: 11 });
+  b += T(x0 - 60, 16, `<tspan font-weight="700">${esc(title)}</tspan>  <tspan fill="${COL.muted}">${loadTxt}</tspan>`, { size: 11 });
   b += R(x0, yb - 5, Lpx, 10, { fill: color, op: 0.85 });
   b += `<path d="M${x0} ${yb + 5} l-8 14 h16z" fill="none" stroke="${COL.text}"/><path d="M${x1} ${yb + 5} l-8 14 h16z" fill="none" stroke="${COL.text}"/>`;
   if (kind === 'points') {
@@ -129,10 +131,11 @@ export function beamDiagram({ title, span, kind, nLoads = 0, spacing = 0, Vu, Mu
   b += `<path d="${p} L${x1} ${ym} Z" fill="${COL.ten}" fill-opacity=".16" stroke="${COL.ten}" stroke-width="1.4"/>` + L(x0, ym, x1, ym, { stroke: COL.muted });
   b += T(x0 - 8, ym + 4, 'M', { size: 11, anchor: 'end', weight: 700 });
   const xm = X(span / 2);
-  b += T(xm, ym + Mu * mk + 14, `M<tspan baseline-shift="sub" font-size="8">u</tspan> = ${fmt(Mu, 1)} kip·ft`, { size: 10.5, anchor: 'middle', weight: 700 });
+  // M_u inside the diagram, above its peak, so it never sits on the capacity line
+  b += T(xm, ym + Mu * mk - 8, `M<tspan baseline-shift="sub" font-size="8">u</tspan> = ${fmt(Mu, 1)} kip·ft`, { size: 10.5, anchor: 'middle', weight: 700 });
   if (n(phiMn)) {
     if (phiMn <= mTop) b += L(x0, ym + phiMn * mk, x1, ym + phiMn * mk, { stroke: COL.pass, w: 1.4, dash: '6 4' }) +
-      T(x1, ym + phiMn * mk - 4, `φM<tspan baseline-shift="sub" font-size="8">n</tspan> = ${fmt(phiMn, 1)} kip·ft`, { size: 10.5, anchor: 'end', fill: COL.pass });
+      T(x1, ym + phiMn * mk + 15, `φM<tspan baseline-shift="sub" font-size="8">n</tspan> = ${fmt(phiMn, 1)} kip·ft`, { size: 10.5, anchor: 'end', fill: COL.pass });
     else b += T(x1, ym + hm + 14, `φM<tspan baseline-shift="sub" font-size="8">n</tspan> = ${fmt(phiMn, 1)} kip·ft (off scale)`, { size: 10.5, anchor: 'end', fill: COL.pass });
     b += T(x0 - 60, H - 8, `Flexure: M<tspan baseline-shift="sub" font-size="8">u</tspan> / φM<tspan baseline-shift="sub" font-size="8">n</tspan> = ${fmt(100 * Mu / phiMn, 0)} %`, { size: 10.5, fill: Mu <= phiMn ? COL.pass : COL.fail, weight: 700 });
   }
@@ -153,7 +156,8 @@ export function stressBlock(v, m, title) {
     ?? (label === 'Case 1' && n(pick(v, `A_${m}`)) ? pick(v, `A_${m}`) * Fy : null);
   if (![d, bf, tf, tw, hr, tc].every(Number.isFinite)) return '';
   const slabT = hr + tc + add;
-  const W = 700, H = 340, top = 62, k = (H - top - 50) / (slabT + d);
+  const W = 700, H0 = 340, top = 62, k = (H0 - top - 50) / (slabT + d);
+  let H = H0;
   const yS = top, ySteel = top + slabT * k, yBot = ySteel + d * k;   // slab top, top of steel, bottom of steel
   const cx = 180, bfx = Math.max(bf * k, 16), twx = Math.max(tw * k, 3), tfx = Math.max(tf * k, 2);
   const slabW = 220;                                                   // b_eff drawn with breaks (not to scale)
@@ -206,7 +210,8 @@ export function stressBlock(v, m, title) {
   if (yPNA) {
     b += L(cx - slabW / 2, yPNA, ax + sw + 50, yPNA, { stroke: COL.pna, w: 1.2, dash: '5 3' });
     b += T(cx - slabW / 2, yPNA - 4, 'PNA', { size: 10, fill: COL.pna, weight: 700 });
-    b += dimV(ax + sw + 22, ySteel, yPNA, `Y<tspan baseline-shift="sub" font-size="8">1</tspan> = ${fmt(Y1, 3)} in`);
+    if (yPNA - ySteel >= 14) b += dimV(ax + sw + 22, ySteel, yPNA, `Y<tspan baseline-shift="sub" font-size="8">1</tspan> = ${fmt(Y1, 3)} in`);
+    else b += L(ax + sw + 22, ySteel, ax + sw + 22, yPNA, { stroke: COL.muted }) + T(ax + sw + 27, yPNA + 13, `Y<tspan baseline-shift="sub" font-size="8">1</tspan> = ${fmt(Y1, 3)} in`, { size: 10, fill: COL.muted });   // too short to label beside
   } else b += T(ax + sw + 6, ySteel - 4, 'PNA in the slab (steel all in tension)', { size: 9.5, fill: COL.pna });
   // concrete force at the solver's lever arm Y2 (from the top of the steel)
   if (Number.isFinite(Y2)) {
@@ -215,15 +220,29 @@ export function stressBlock(v, m, title) {
     b += T(ax - sw - 74, yC + 3.5, `C<tspan baseline-shift="sub" font-size="8">c</tspan>${Number.isFinite(Cc) ? ` = ${fmt(Cc, 1)} kips` : ''}`, { size: 10, anchor: 'end', fill: COL.comp, weight: 700 });
     b += dimV(ax + sw + 22, yC, ySteel, `Y<tspan baseline-shift="sub" font-size="8">2</tspan> = ${fmt(Y2, 3)} in`);
   }
+  // AISC 360 places C_c at the centroid of the stress block, a/2 below the top of the slab; the solver's Y2 for this
+  // case may differ (it uses h_r + t_c/2 when the PNA is in the web). Mark AISC's position and say which is used.
+  if (Number.isFinite(Y2) && Number.isFinite(a) && a > 0) {
+    const y2aisc = slabT - a / 2;
+    if (Math.abs(y2aisc - Y2) > 0.01) {
+      const yA = ySteel - y2aisc * k;
+      b += L(ax - sw - 10, yA, ax + 6, yA, { stroke: COL.muted, w: 1, dash: '2 2' }) + T(ax + 8, yA + 3.5, `AISC: ${fmt(y2aisc, 3)} in`, { size: 9, fill: COL.muted });
+      H = H0 + 30;
+      b += T(14, H0 + 6, `C<tspan baseline-shift="sub" font-size="7">c</tspan> is drawn at the solver's Y<tspan baseline-shift="sub" font-size="7">2</tspan> = ${fmt(Y2, 3)} in, which its φM<tspan baseline-shift="sub" font-size="7">n</tspan> uses (h<tspan baseline-shift="sub" font-size="7">r</tspan> + t<tspan baseline-shift="sub" font-size="7">c</tspan>/2 for this case).`, { size: 9.5, fill: COL.muted });
+      b += T(14, H0 + 20, `AISC 360 puts C<tspan baseline-shift="sub" font-size="7">c</tspan> at the stress-block centroid, a/2 below the slab top: Y<tspan baseline-shift="sub" font-size="7">2</tspan> = ${fmt(y2aisc, 3)} in. The solver's lever arm is shorter, so its φM<tspan baseline-shift="sub" font-size="7">n</tspan> is conservative.`, { size: 9.5, fill: COL.muted });
+    }
+  }
   // result
-  const yR = H - 14;
+  const yR = H0 - 14;
   let res = '';
   if (Number.isFinite(SQn)) res += `ΣQ<tspan baseline-shift="sub" font-size="8">n</tspan> = ${fmt(SQn, 1)} kips · `;
   if (Number.isFinite(a)) res += `a = ${fmt(a, 3)} in · `;
   if (Number.isFinite(phiMn)) res += `φM<tspan baseline-shift="sub" font-size="8">n</tspan> = ${fmt(phiMn, 1)} kip·ft`;
   if (Number.isFinite(phiMn) && Number.isFinite(Mu)) res += ` vs M<tspan baseline-shift="sub" font-size="8">u</tspan> = ${fmt(Mu, 1)} kip·ft (${fmt(100 * Mu / phiMn, 0)} %)`;
   b += T(14, yR, res, { size: 10.5, weight: 600 });
-  return svg(W, H, b, `${title}: composite section and plastic stress distribution`);
+  // the drawn positions, for tools/audit_report.py (checked against Y1, Y2 and a)
+  const geo = { k, yS, ySteel, yPNA, yC: Number.isFinite(Y2) ? ySteel - Y2 * k : null, aPx: Number.isFinite(a) && a > 0 ? Math.min(a, tc + add) * k : null, topping: tc + add, ribs: m === 'IG' ? 'across' : 'along' };
+  return svg(W, H, b, `${title}: composite section and plastic stress distribution`, ` data-geo="${esc(JSON.stringify(geo))}"`);
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -231,7 +250,7 @@ export function stressBlock(v, m, title) {
 export function utilisation(rows) {
   const items = rows.filter(r => Number.isFinite(r.ratio));
   if (!items.length) return '';
-  const W = 640, rowH = 20, top = 22, H = top + items.length * rowH + 26, x0 = 290, wBar = W - x0 - 60, max = 1.2;
+  const W = 760, rowH = 20, top = 22, H = top + items.length * rowH + 26, x0 = 380, wBar = W - x0 - 70, max = 1.2;
   const X = (r) => x0 + Math.min(r, max) / max * wBar;
   let b = '';
   b += T(x0, 14, '0', { size: 9.5, anchor: 'middle', fill: COL.muted }) + T(X(0.5), 14, '50 %', { size: 9.5, anchor: 'middle', fill: COL.muted }) + T(X(1), 14, '100 %', { size: 9.5, anchor: 'middle', fill: COL.text, weight: 700 });
@@ -239,8 +258,9 @@ export function utilisation(rows) {
     const y = top + i * rowH;
     const c = r.ratio > 1 ? COL.fail : r.ratio > 0.9 ? COL.warn : COL.pass;
     b += T(x0 - 8, y + 13, `<tspan fill="${COL.muted}">${esc(r.group)} · </tspan>${esc(r.label)}`, { size: 10, anchor: 'end' });
-    b += R(x0, y + 4, wBar, 12, { fill: '#eef2f6' }) + R(x0, y + 4, X(r.ratio) - x0, 12, { fill: c });
-    b += T(X(r.ratio) + 4, y + 14, `${fmt(r.ratio * 100, 0)} %`, { size: 9.5, fill: c, weight: 700 });
+    b += R(x0, y + 4, wBar, 12, { fill: '#eef2f6' }) + R(x0, y + 4, X(Math.max(0, r.ratio)) - x0, 12, { fill: c });
+    // a deflection net of camber can be negative (camber exceeds it): no demand, said so rather than a negative %
+    b += T(X(Math.max(0, r.ratio)) + 4, y + 14, r.ratio < 0 ? '0 % (camber exceeds the deflection)' : `${fmt(r.ratio * 100, 0)} %`, { size: 9.5, fill: c, weight: 700 });
   });
   b += L(X(1), top - 2, X(1), top + items.length * rowH + 2, { stroke: COL.text, w: 1.2, dash: '4 3' });
   return svg(W, H, b, 'Utilisation of every check');
@@ -266,7 +286,7 @@ export function dg11Curve(v) {
   const fTop = Math.max(0.05, Math.log(100 * 65 / (beta * W0 * yMax)) / 0.35);   // where the curve meets yMax
   const seg = (fa, fb, dash) => {
     const a0 = Math.max(fa, fTop), b0 = Math.min(fb, fMax);
-    if (b0 <= a0) return '';
+    if (b0 - a0 < 0.05) return '';
     let q = '';
     for (let i = 0; i <= 80; i++) { const f = a0 + (b0 - a0) * i / 80; q += `${i ? 'L' : 'M'}${X(f).toFixed(1)} ${Y(curve(f)).toFixed(1)} `; }
     return `<path d="${q}" fill="none" stroke="${COL.comp}" stroke-width="2"${dash ? ' stroke-dasharray="5 4" stroke-opacity=".7"' : ''}/>`;
@@ -312,23 +332,25 @@ export function tradeoff(points, lim, { paths = [], unit = 'kg CO₂e/m²' } = {
     if (!p.dash) for (const s of q.slice(1, -1)) b += `<circle cx="${X(s.pa).toFixed(1)}" cy="${Y(s.ec).toFixed(1)}" r="2.2" fill="${p.color}"/>`;
   }
   // the design states, labelled; labels pushed apart vertically so none overlap
-  const lab = pts.map(p => ({ p, x: X(p.pa) + 9, y: Y(p.ec) + 3.5 })).sort((u, v) => u.y - v.y);
-  for (let i = 1; i < lab.length; i++) {
-    const prev = lab[i - 1];
-    if (Math.abs(lab[i].x - prev.x) < 150 && lab[i].y - prev.y < 13) lab[i].y = prev.y + 13;
+  // designs that pass sit left of the limit: their labels line up in one column left of the leftmost of them
+  const xLeftCol = Math.min(...pts.filter(p => p.pa <= lim).map(p => X(p.pa))) - 16;
+  const lab = pts.map(p => { const left = p.pa <= lim; return { p, left, x: left ? xLeftCol : X(p.pa) + 9, y: Y(p.ec) + 3.5 }; }).sort((u, v) => u.y - v.y);
+  for (const side of [true, false]) {
+    const s = lab.filter(l => l.left === side);
+    for (let i = 1; i < s.length; i++) if (s[i].y - s[i - 1].y < 13) s[i].y = s[i - 1].y + 13;
   }
   for (const l of lab) {
     const p = l.p, cx = X(p.pa), cy = Y(p.ec);
     b += `<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${p.sel ? 7 : 5}" fill="${p.color}" stroke="${p.sel ? COL.text : '#fff'}" stroke-width="${p.sel ? 2 : 1.2}"/>`;
-    if (Math.abs(l.y - (cy + 3.5)) > 1) b += L(cx + 5, cy, l.x - 2, l.y - 3.5, { stroke: COL.muted, w: 0.6 });
-    b += T(l.x, l.y, esc(p.label), { size: 9.5, weight: p.sel ? 700 : 400 });
+    if (Math.abs(l.y - (cy + 3.5)) > 1 || Math.abs(l.x - cx) > 12) b += L(cx + (l.left ? -6 : 6), cy, l.x + (l.left ? 3 : -3), l.y - 3.5, { stroke: COL.muted, w: 0.6 });
+    b += T(l.x, l.y, esc(p.label), { size: 9.5, weight: p.sel ? 700 : 400, anchor: l.left ? 'end' : 'start' });
   }
   // legend for the paths
   let ly = pad.t + 8;
   const lx = W - pad.r + 14;
   b += T(lx, ly, 'Iterated designs', { size: 10, weight: 700 }); ly += 15;
   for (const p of paths) {
-    b += L(lx, ly - 3.5, lx + 18, ly - 3.5, { stroke: p.color, w: 2, dash: p.dash || '' }) + T(lx + 24, ly, p.dash ? esc(p.name) : `${esc(p.name)} (${p.steps.length - 1} step${p.steps.length === 2 ? '' : 's'})`, { size: 9.5 });
+    b += L(lx, ly - 3.5, lx + 18, ly - 3.5, { stroke: p.color, w: 2, dash: p.dash || '' }) + T(lx + 24, ly, p.dash ? esc(p.name) : `${esc(p.name)} (${p.steps.length - 1} design${p.steps.length === 2 ? '' : 's'})`, { size: 9.5 });
     ly += 14;
   }
   b += T(lx, ly + 4, 'Each line starts at the', { size: 9, fill: COL.muted }) + T(lx, ly + 15, 'initial design.', { size: 9, fill: COL.muted });

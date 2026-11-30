@@ -165,10 +165,11 @@ export function buildReport({ result: res, key, calcInfo, shapes, views = [], mo
   const infillFig = V.beamDiagram({
     title: `Infill beam ${model.infill.name}`, span: v.Infill_Span, kind: 'udl', Vu: V.pick(v, 'V_FL_II'), Mu: V.pick(v, 'M_FL_II'),
     phiMn: comp ? V.pick(v, 'Phi_Mn_II') : V.pick(v, 'PhiMn_II'), phiVn: V.pick(v, 'PhiVnx_II'), color: '#4178BE',
-    loadTxt: `w_D ${fmt(V.pick(v, 'W_DL_II'), 3)} klf, w_L ${fmt(V.pick(v, 'W_LL_II'), 3)} klf (tributary ${fmt(V.pick(v, 'Trib_II'), 2)} ft); ${ld(v.M_II_LC1, v.M_II_LC2)}`,
+    loadTxt: `w<tspan baseline-shift="sub" font-size="8">D</tspan> ${fmt(V.pick(v, 'W_DL_II'), 3)} klf, w<tspan baseline-shift="sub" font-size="8">L</tspan> ${fmt(V.pick(v, 'W_LL_II'), 3)} klf (tributary ${fmt(V.pick(v, 'Trib_II'), 2)} ft); ${ld(v.M_II_LC1, v.M_II_LC2)}`,
   });
   const girderFig = V.beamDiagram({
     title: `Girder ${model.girder.name}`, span: v.Girder_Span, kind: v.NumInfill > 3 ? 'udl' : 'points', nLoads: v.NumInfill, spacing: v.infill_spacing,
+    swFactored: (V.pick(v, 'M_IG_LC2') >= V.pick(v, 'M_IG_LC1') ? 1.2 : 1.4) * (shapes?.byName?.[model.girder.name]?.W || 0) / 1000,
     Vu: V.pick(v, 'V_FL_IG'), Mu: V.pick(v, 'M_FL_IG'), phiMn: comp ? V.pick(v, 'Phi_Mn_IG') : V.pick(v, 'PhiMn_IG'), phiVn: V.pick(v, 'PhiVnx_IG'), color: '#FCAE2E',
     loadTxt: `${v.NumInfill > 3 ? `uniform load (the solver treats ${v.NumInfill} infills as distributed)` : `${v.NumInfill} infill reaction${v.NumInfill === 1 ? '' : 's'} at ${fmt(v.infill_spacing, 3)} ft`} plus self-weight; ${ld(v.M_IG_LC1, v.M_IG_LC2)}`,
   });
