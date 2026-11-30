@@ -76,7 +76,7 @@ function varRegion(ci, cap, name, { member = null, unit } = {}) {
     // x = if(case, x_case, x): show which case applies, then x_case's own formula
     const { from, to, cond, line } = pc.via;
     const head = `<div class="mc-wrap"><div class="mc"><div class="mc-a">${symHTML(from)}</div><div class="mc-o">=</div><div class="mc-b">${symHTML(to)} <span class="mu">since ${esc(cond)} is true</span></div></div></div>
-      <div class="mc-src"><a class="mc-ln" data-line="${line}">L${line}</a> <code class="mc-py">${esc((ci.assignments[from] || []).find(c => c.line === line)?.code || '')}</code></div>`;
+      <div class="mc-src"><a class="mc-ln" data-line="${line}">L${line}</a> <code class="mc-py">${esc(C.stripComment((ci.assignments[from] || []).find(c => c.line === line)?.code || ''))}</code></div>`;
     return head + varRegion(ci, cap, to, { member, unit: unit || unitOf(to) });
   }
   const r = region({ name, code: pc?.code || null, values: cap.values, orient: cap.orient, member, unit });
@@ -85,7 +85,7 @@ function varRegion(ci, cap, name, { member = null, unit } = {}) {
   else {
     const raw = (ci.assignments[name] || []).find(c => c.line === pc.line)?.code || pc.code;
     foot = `${rcStatus(cap, pc.line)} <a class="mc-ln" data-line="${pc.line}" title="Open this line in the solver source">L${pc.line}</a>
-      <code class="mc-py">${esc(raw.replace(/\s+/g, ' ').trim())}</code>${r.ok ? '' : ' <span class="muted">(table lookup or branch: shown as the solver\'s code)</span>'}`;
+      <code class="mc-py">${esc(C.stripComment(raw).replace(/\s+/g, ' ').trim())}</code>${r.ok ? '' : ' <span class="muted">(table lookup or branch: shown as the solver\'s code)</span>'}`;
   }
   return `<div class="mc-wrap">${r.html}</div><div class="mc-src">${foot}</div>`;
 }

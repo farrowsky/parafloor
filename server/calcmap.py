@@ -133,7 +133,7 @@ INFILL_DEFL_C = ('defl_II', 'Infill: deflection and camber', 'Construction defle
     ('DEF_Con_II', 'Construction dead load deflection', '&Delta;<sub>con</sub>', 'in', None),
     ('camber_II', 'Camber', 'c', 'in', None),
     ('DEF_CDL_II', 'Dead load deflection net of camber (bare steel, unshored)', '&Delta;<sub>D</sub>', 'in', None),
-    ('DEF_CLL_II', 'Composite live load deflection', '&Delta;<sub>L</sub>', 'in', None),
+    ('DEF_CLL_II', 'Composite live load deflection (0.5 LL, as in the solver)', '&Delta;<sub>L</sub>', 'in', None),
     ('DEF_CTL_II', 'Composite total load deflection', '&Delta;<sub>T</sub>', 'in', None),
 ])
 
@@ -142,7 +142,7 @@ GIRDER_DEFL_C = ('defl_IG', 'Girder: deflection and camber', 'Point-load deflect
     ('DEF_Con_IG', 'Construction dead load deflection', '&Delta;<sub>con</sub>', 'in', None),
     ('camber_IG', 'Camber', 'c', 'in', None),
     ('DEF_CDL_IG', 'Dead load deflection net of camber (bare steel, unshored)', '&Delta;<sub>D</sub>', 'in', None),
-    ('DEF_CLL_IG', 'Composite live load deflection', '&Delta;<sub>L</sub>', 'in', None),
+    ('DEF_CLL_IG', 'Composite live load deflection (0.5 LL, as in the solver)', '&Delta;<sub>L</sub>', 'in', None),
     ('DEF_CTL_IG', 'Composite total load deflection', '&Delta;<sub>T</sub>', 'in', None),
 ])
 
@@ -245,7 +245,7 @@ CHECKS_C = {
         ('Composite shear', 'V_FL_II', 'PhiVnx_II', 'composite_V_check_II', 'kips', 'AISC 360 G2', 'cap'),
         ('Composite flexure', 'M_FL_II', 'Phi_Mn_II', 'composite_M_check_II', 'kip-ft', 'AISC 360 I3', 'cap'),
         ('Dead load deflection net of camber (bare steel)', 'DEF_CDL_II', 'Infill_Span', 'DL_DEF_check_II', 'in', 'solver limit: min(L/360, 1 in)', 'L360'),
-        ('Composite live load deflection', 'DEF_CLL_II', 'Infill_Span', 'LL_DEF_check_II', 'in', 'L/360 <= 1 in', 'L360'),
+        ('Composite live load deflection (0.5 LL)', 'DEF_CLL_II', 'Infill_Span', 'LL_DEF_check_II', 'in', 'L/360 <= 1 in', 'L360'),
         ('Composite total load deflection', 'DEF_CTL_II', 'Infill_Span', 'TL_DEF_check_II', 'in', 'L/240', 'L240'),
         ('Studs can reach the requested PCC', 'max_PCC_II', 'percent_comp', 'PCC_check_II', '%', 'stud spacing', 'pcc'),
     ],
@@ -255,7 +255,7 @@ CHECKS_C = {
         ('Composite shear', 'V_FL_IG', 'PhiVnx_IG', 'composite_V_check_IG', 'kips', 'AISC 360 G2', 'cap'),
         ('Composite flexure', 'M_FL_IG', 'Phi_Mn_IG', 'composite_M_check_IG', 'kip-ft', 'AISC 360 I3', 'cap'),
         ('Dead load deflection net of camber (bare steel)', 'DEF_CDL_IG', 'Girder_Span', 'DL_DEF_check_IG', 'in', 'solver limit: min(L/360, 1 in)', 'L360'),
-        ('Composite live load deflection', 'DEF_CLL_IG', 'Girder_Span', 'LL_DEF_check_IG', 'in', 'L/360 <= 1 in', 'L360'),
+        ('Composite live load deflection (0.5 LL)', 'DEF_CLL_IG', 'Girder_Span', 'LL_DEF_check_IG', 'in', 'L/360 <= 1 in', 'L360'),
         ('Composite total load deflection', 'DEF_CTL_IG', 'Girder_Span', 'TL_DEF_check_IG', 'in', 'L/240', 'L240'),
         ('Studs can reach the requested PCC', 'max_PCC_IG', 'percent_comp', 'PCC_check_flat_IG', '%', 'stud spacing', 'pcc'),
         ('Coped infill fits girder (d - k >= d infill)', 'infill_d', 'girder_d', 'depth_check', 'in', 'detailing', 'depth'),

@@ -1,7 +1,7 @@
 // Calculation report: a self-contained, printable HTML document built from one solver
 // result. Every number in it is a captured value of the paper's solver.
 import { esc } from '../lib/dom.js';
-import { fmt, fmtFixed, LB_TO_KG, FT2_PER_M2, FT_TO_M } from '../lib/units.js';
+import { fmt, fmtFixed, LB_TO_KG, FT2_PER_M2, FT_TO_M, getUnits } from '../lib/units.js';
 import { METHOD_LABELS } from '../lib/colormap.js';
 import * as C from './calcs.js';
 import { calcItemHTML } from './calcpanel.js';
@@ -123,9 +123,10 @@ function inputsTable(res, v) {
         ['Camber', `infill ${fmt(v.camber_II, 2)} in ${r.camber_infill != null ? you : solver}, girder ${fmt(v.camber_IG, 2)} in ${r.camber_girder != null ? you : solver}`],
         ['Studs', `infill ${fmt(v.min_req_studs_II, 0)} ${r.studs_infill != null ? you : solver}, girder ${fmt(v.min_req_studs_IG, 0)} ${r.studs_girder != null ? you : solver}`],
       ] : []),
-    ] : [['Infill beams and girders', `selected by the solver ${solver}`]]],
+    ] : [['Infill beams and girders', solver]]],
     ['Loads and criteria', [
       ['Occupancy', `${esc(bu[0] || i.Building_Use_num)}: LL ${bu[3]} psf, vibration LL ${bu[1]} psf, β = ${bu[4]}, limit a<sub>0</sub>/g = ${bu[2]} %g <span class="muted">(the solver's occupancy table)</span>`],
+      ...(res.variant?.whatif?.damping_override !== undefined ? [['Damping used', `β = ${res.variant.whatif.damping_override} ${you} <span class="muted">(What-if: replaces the table's ${bu[4]})</span>`]] : []),
       ['Fixed in the published code', `SDL ${v.SDL} psf, construction LL 20 psf, F<sub>y</sub> ${v.Fy} ksi, E<sub>s</sub> ${fmt(v.Es, 0)} ksi, f′<sub>c</sub> ${v.f_prime_c} ksi; LRFD 1.4D and 1.2D + 1.6L`],
       ['Floor plate (DG 11 width limits)', `${i.floor_length} × ${i.floor_width} ft`],
     ]],
@@ -144,7 +145,7 @@ function statesTable(res) {
   for (const k of keys) {
     let inf, gir, pa, fn, ec, add, applies;
     if (k === 'check') { const v = res.captured.check.values; inf = res.request.infill_shape; gir = res.request.girder_shape; pa = v.peak_acceleration; fn = v.fn; ec = v.EC_scaled; add = 0; applies = true; }
-    else { const s = res.states[k]; applies = s._applies; inf = s['Infill Sizes']; gir = s['Girder Sizes']; pa = s['Peak Acceleration']; fn = s['Fundamental Frequency']; ec = s['Embodied Carbon Scaled']; add = s['Additional Topping']; }
+    else { const s = res.states[k]; applies = s._applies && !(k === 'steel' && C.steelNotNeeded(res)); inf = s['Infill Sizes']; gir = s['Girder Sizes']; pa = s['Peak Acceleration']; fn = s['Fundamental Frequency']; ec = s['Embodied Carbon Scaled']; add = s['Additional Topping']; }
     if (!applies) { html += `<tr><td>${NAMES[k]}</td><td colspan="7" class="muted">does not apply (not needed, or no passing design on this path)</td></tr>`; continue; }
     html += `<tr><td>${NAMES[k]}</td><td><code>${esc(inf)}</code></td><td><code>${esc(gir)}</code></td><td class="right">${add ? fmt(add, 2) + ' in' : '—'}</td><td class="v">${fmtFixed(pa, 4)}</td><td class="v">${fmtFixed(fn, 3)}</td><td class="v">${fmtFixed(ec * FT2_PER_M2, 3)}</td><td class="v">${fmtFixed(ec / LB_TO_KG, 4)}</td></tr>`;
   }
@@ -179,7 +180,7 @@ export function buildReport({ result: res, key, calcInfo, shapes, views = [], mo
   const tradePts = stateKeys.map(k => {
     if (k === 'check') { const c = res.captured.check?.values; return c && { label: SHORT[k], pa: c.peak_acceleration, ec: V.ecM2(c.EC_scaled), color: STATE_COLOR[k], sel: k === key }; }
     const s = res.states[k];
-    return s?._applies && { label: SHORT[k], pa: s['Peak Acceleration'], ec: V.ecM2(s['Embodied Carbon Scaled']), color: STATE_COLOR[k], sel: k === key };
+    return s?._applies && !(k === 'steel' && C.steelNotNeeded(res)) && { label: SHORT[k], pa: s['Peak Acceleration'], ec: V.ecM2(s['Embodied Carbon Scaled']), color: STATE_COLOR[k], sel: k === key };
   }).filter(Boolean).reduce((acc, p) => {         // states at the same point (best = one of the others): one dot, joint label
     const twin = acc.find(q => q.pa === p.pa && q.ec === p.ec);
     if (twin) { twin.label += ` = ${p.label}`; twin.sel = twin.sel || p.sel; if (p.label === SHORT.best) twin.color = STATE_COLOR.best; } else acc.push({ ...p });
@@ -219,7 +220,7 @@ export function buildReport({ result: res, key, calcInfo, shapes, views = [], mo
     appx += `<div class="calc-sec"><h3>${esc(sec.title)}</h3><div class="blurb">${esc(sec.blurb)}</div>${items.map(varBlock).join('')}</div>`;
   }
   const mcNote = `<div class="small muted" style="margin:0 0 8px">Each calculation is the solver's own notebook line, set out three ways: in symbols (:=), with the captured inputs and their units substituted, and the captured value. Nothing is recomputed for the report. Numbers written into a line (12, 144, 1000, 1728, 386 …) are the solver's unit conversions. ✓ = re-running that exact line on these inputs reproduces the value. L-numbers refer to the notebook's solver cell.</div>`;
-  const disc = `<div class="disc"><b>Research showcase — not for design.</b> Generated by ${APP_NAME}, the companion tool to <i>Carbon-Efficient Design Strategies for Mitigating Footfall Vibration in Steel Framed Floor Systems</i> (Farrow, Brown and Solnosky). It reproduces the study's published solver for one bay under the study's assumptions. It is not a structural design, check or professional opinion, must not be used to design or approve any structure, and is provided "as is" without warranty under the MIT License; the authors and their institution accept no liability for any use.</div>`;
+  const disc = `<div class="disc"><b>Research showcase — not for design.</b> Generated by ${APP_NAME}, the companion tool to <i>Carbon-Efficient Design Strategies for Mitigating Footfall Vibration in Steel Framed Floor Systems</i> (Farrow, Brown and Solnosky). It reproduces the study's published solver for one bay under the study's assumptions${res.variant ? ', except for the values set by the user listed in section 1' : ''}. It is not a structural design, check or professional opinion, must not be used to design or approve any structure, and is provided "as is" without warranty under the MIT License; the authors and their institution accept no liability for any use.</div>`;
 
   // printed footer on every sheet, in the page's bottom margin (so it never sits over the content), with page numbers
   const cssStr = t => '"' + String(t).replace(/[\\"]/g, '\\$&').replace(/[\r\n]+/g, ' ').replace(/</g, '\\3C ') + '"';
@@ -239,9 +240,11 @@ ${disc}
 <div class="verdict ${pass && C.structuralPass(calcInfo, v) ? 'ok' : 'bad'}"><b>${pass ? '✓ Meets' : '✗ Exceeds'} the DG 11 walking limit</b> — a<sub>p</sub>/g = ${fmtFixed(v.peak_acceleration, 3)} %g against ${v.tolerance_limit} %g, with infill <code>${esc(model.infill.name)}</code> and girder <code>${esc(model.girder.name)}</code>${C.structuralPass(calcInfo, v) ? '; every strength and deflection check passes' : '; <b>at least one strength or deflection check fails</b> (section 4)'}.</div>
 ${C.cautions(res, v.fn).map(c => `<div class="small" style="margin:6px 0 0;padding:6px 9px;border-left:3px solid #d08a1e;background:#fff7ea">${c.html}</div>`).join('')}
 ${res.variant ? `<div class="small" style="margin:6px 0 0"><b>Set by the user:</b> ${esc(ovrTxt)}. These values run through a copy of the published solver with one-line overrides; everything else is the published solver (section 8).</div>` : ''}
-<div class="kpis"><div class="kpi"><span class="muted tiny">Peak acceleration</span><b style="color:${pass ? 'var(--pass)' : 'var(--fail)'}">${fmtFixed(v.peak_acceleration, 4)} %g</b><span class="tiny">limit ${v.tolerance_limit} %g — ${pass ? 'meets' : 'exceeds'}</span></div>
+<div class="kpis"><div class="kpi"><span class="muted tiny">Peak acceleration</span><b style="color:${pass ? 'var(--pass)' : 'var(--fail)'}">${fmtFixed(v.peak_acceleration, 3)} %g</b><span class="tiny">limit ${v.tolerance_limit} %g — ${pass ? 'meets' : 'exceeds'}</span></div>
 <div class="kpi"><span class="muted tiny">Floor frequency f<sub>n</sub></span><b>${fmtFixed(v.fn, 3)} Hz</b><span class="tiny">f<sub>j</sub> ${fmtFixed(v.fj, 3)} · f<sub>g</sub> ${fmtFixed(v.fg, 3)}</span></div>
-<div class="kpi"><span class="muted tiny">Embodied carbon</span><b>${fmtFixed(v.EC_scaled * FT2_PER_M2, 3)} kg CO₂e/m²</b><span class="tiny">${fmtFixed(v.EC_scaled / LB_TO_KG, 4)} lb CO₂e/ft² · ${fmt(v.EC, 1)} kg per bay</span></div>
+<div class="kpi"><span class="muted tiny">Embodied carbon</span>${getUnits() === 'si'
+  ? `<b>${fmtFixed(v.EC_scaled * FT2_PER_M2, 3)} kg CO₂e/m²</b><span class="tiny">${fmtFixed(v.EC_scaled / LB_TO_KG, 3)} lb CO₂e/ft² · ${fmt(v.EC, 1)} kg per bay</span>`
+  : `<b>${fmtFixed(v.EC_scaled / LB_TO_KG, 3)} lb CO₂e/ft²</b><span class="tiny">${fmtFixed(v.EC_scaled * FT2_PER_M2, 3)} kg CO₂e/m² · ${fmt(v.EC / LB_TO_KG, 0)} lb (${fmt(v.EC, 1)} kg) per bay</span>`}</div>
 <div class="kpi"><span class="muted tiny">Best method (solver)</span><b style="font-size:12.5px">${esc(METHOD_LABELS[res.condition_class] || res.method)}</b><span class="tiny">code ${res.condition_class}${res.method_published !== res.condition_class ? ` (published as ${res.method_published})` : ''}</span></div></div>
 ${img('hero', '3D view from the tool, floor coloured by the DG 11 peak acceleration (the paper\'s colormap; red at the 0.5 %g limit).')}
 <h3>Members and slab</h3><table>${memberRow('Infill beams', model.infill)}${memberRow('Girders', model.girder)}
@@ -299,7 +302,7 @@ ${va ? `<tr><td style="width:46%">Solver output columns reproduced from captured
 <div class="sec pagebreak"><h2>Appendix B · Every captured engine variable</h2>${C.renderAllVars(cap, { ci: calcInfo })}</div>
 
 <div class="foot">${disc}
-Cite: S. D. Farrow, N. C. Brown, R. L. Solnosky, <i>Carbon-Efficient Design Strategies for Mitigating Footfall Vibration in Steel Framed Floor Systems</i>, Engineering Structures (under review). Code and data: MS-Vibration-Code (MIT License).</div>
+Cite: S. D. Farrow, N. Brown, R. Solnosky, <i>Carbon-Efficient Design Strategies for Mitigating Footfall Vibration in Steel Framed Floor Systems</i>, Engineering Structures, in press (2026). Code and data: MS-Vibration-Code (MIT License).</div>
 </div>
 <script>${FIT_JS}document.getElementById('dl').onclick=function(){var a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['<!doctype html>'+document.documentElement.outerHTML],{type:'text/html'}));a.download=${JSON.stringify(`calc_report_${res.system}_${res.inputs.Girder_Span}x${res.inputs.Infill_Span}_${key}.html`)};a.click();};<\/script>
 </body></html>`;

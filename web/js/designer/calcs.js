@@ -29,9 +29,21 @@ export function pickMember(v, member) {
   return v;
 }
 
+// a solver line without its trailing comment (a # outside a string); the full source keeps the comments
+export function stripComment(code) {
+  let q = null;
+  for (let i = 0; i < code.length; i++) {
+    const ch = code[i];
+    if (q) { if (ch === '\\') i++; else if (ch === q) q = null; }
+    else if (ch === '"' || ch === "'") q = ch;
+    else if (ch === '#') return code.slice(0, i).trimEnd();
+  }
+  return code;
+}
+
 // highlight variable names in a code line; known ones become clickable
 export function codeHTML(code, values, line) {
-  const html = esc(code).replace(/\b([A-Za-z_][A-Za-z0-9_]*)\b/g, (m) =>
+  const html = esc(stripComment(code)).replace(/\b([A-Za-z_][A-Za-z0-9_]*)\b/g, (m) =>
     values && m in values && !['np', 'ms'].includes(m) ? `<span class="var" data-var="${m}">${m}</span>` : m);
   return `<div class="code-line">${line ? `<span class="ln" data-line="${line}">L${line}</span>` : ''}${html}</div>`;
 }
@@ -192,6 +204,12 @@ export function failingChecks(calcmap, vals) {
 // How a design state was reached, in plain words, from the run's own data (the solver cell's mitigation functions:
 // initial_values, infill_upsizing, girder_upsizing, concrete_upsizing(10, 0.25), steel_upsizing and the best-method
 // selection). Returns HTML, or '' for a state that does not apply.
+// the solver's steel_upsizing returns the lowest-carbon passing pair even when the initial design passes as built
+export function steelNotNeeded(res) {
+  const i = res.states?.initial;
+  return !!(i?._applies && i['Peak Acceleration'] <= (res.captured?.initial?.values?.tolerance_limit ?? 0.5));
+}
+
 export function pathStory(res, k) {
   const st = res.states?.[k], init = res.states?.initial;
   if (!st || !init) return '';
@@ -203,7 +221,7 @@ export function pathStory(res, k) {
   if (k === 'initial') {
     return `The lowest-carbon infill and girder pair that passes every strength and deflection check, chosen before vibration is considered: a<sub>p</sub> = ${pa(init['Peak Acceleration'])}${initPass ? ', already within the limit, so no mitigation is needed' : `, above the ${lim} %g limit, so the solver tries each mitigation from here`}.`;
   }
-  if (!st._applies) return initPass ? 'Not needed: the initial design already meets the limit.' : 'No design on this path passes every check.';
+  if (!st._applies || (k === 'steel' && initPass)) return initPass ? 'Not needed: the initial design already meets the limit.' : 'No design on this path passes every check.';
   const end = st['Peak Acceleration'], ok = end <= lim, n = st['# of Upsizes'], steps = st._path?.length;
   const tail = ok ? `It stops at the first step under the limit: a<sub>p</sub> = ${pa(end)}.`
     : `It ran out of larger options with a<sub>p</sub> still ${pa(end)}.`;
@@ -343,7 +361,7 @@ export function carbonSplit(cap, calcInfo) {
   if (Number.isFinite(v.studs_w)) parts.push({ key: 'studs', label: 'Studs', kg: v.studs_w * fStud * kg, color: '#E57373' });
   const sum = parts.reduce((a, p) => a + (Number.isFinite(p.kg) ? p.kg : 0), 0);
   const ok = Number.isFinite(v.EC) && Math.abs(sum - v.EC) <= 1e-9 * Math.max(1, Math.abs(v.EC)) * 10;
-  return { parts, sum, ec: v.EC, ok, factors: { steel: fSteel, deck: fDeck, studs: fStud, conc }, line: ecLine };
+  return { parts, sum, ec: v.EC, ok, factors: { steel: fSteel, deck: fDeck, studs: fStud, conc }, line: stripComment(ecLine) };
 }
 
 // Every captured value, grouped as the calculation runs (the calc map's sections), each with what it is, its symbol,

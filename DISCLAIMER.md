@@ -2,7 +2,7 @@
 
 ParaFloor is a **research showcase**. It exists to communicate and reproduce the study
 *Carbon-Efficient Design Strategies for Mitigating Footfall Vibration in Steel Framed Floor Systems*
-(S. D. Farrow, N. C. Brown and R. L. Solnosky) and the code published with it.
+(S. D. Farrow, N. Brown and R. Solnosky) and the code published with it.
 
 **It is not a design tool.** Nothing it produces (results, figures, 3D models, calculation reports or downloaded data)
 is a structural design, a code check, a specification, or professional engineering advice.

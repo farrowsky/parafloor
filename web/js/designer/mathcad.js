@@ -249,7 +249,7 @@ const SYM = {
   W: ['W', ''], ap_over_g: ['a', 'p'], peak_acceleration: ['a', 'p'], vibration_check: ['vib OK', ''],
   bay_area: ['A', 'bay'], steel_w_infill: ['m', 'steel,j'], steel_w_girder: ['m', 'steel,g'], steel_w: ['m', 'steel'],
   steel_deck_w: ['m', 'deck'], per_stud_w: ['m', 'stud'], studs_w_infill: ['m', 'studs,j'], studs_w_girder: ['m', 'studs,g'],
-  studs_w: ['m', 'studs'], conc_w: ['m', 'conc'], Conc_ECV: ['ECF', 'c'], EC: ['EC', ''], EC_scaled: ['EC', 'A'], LB_TO_KG: ['k', 'lb→kg'],
+  studs_w: ['m', 'studs'], conc_w: ['m', 'conc'], Conc_ECV: ['ECF', 'c'], EC: ['EC', ''], EC_scaled: ['EC', 'A'], LB_TO_KG: ['k', 'kg/lb'],
   pre_composite_V_check: ['OK', 'V,pc'], pre_composite_M_check: ['OK', 'M,pc'], composite_V_check: ['OK', 'V'], composite_M_check: ['OK', 'M'],
   DL_DEF_check: ['OK', 'ΔD'], LL_DEF_check: ['OK', 'ΔL'], TL_DEF_check: ['OK', 'ΔT'], PCC_check: ['OK', 'PCC'], PCC_check_flat: ['OK', 'PCC'],
   depth_check: ['OK', 'depth'], combined_check: ['OK', 'pair'], final_check: ['OK', 'cand'], Eco: ['Eco', ''], mask: ['lightest', ''],
@@ -516,6 +516,8 @@ export function resultHTML(v, unit) {
  * returns { html, ok } -- ok = false when the line is not plain arithmetic (shown as code)
  */
 export function region({ name, code, values, orient, member = null, unit }) {
+  // which member a shape-table value on the right belongs to: the caller's, else the left-hand name's (_IG = girder)
+  member = member || (/_IG\b|girder/i.test(name) ? 'girder' : /_II\b|infill/i.test(name) ? 'infill' : null);
   const u = unit ?? unitOf(name);
   let v = values[name];
   if (v && typeof v === 'object' && !Array.isArray(v) && 'infill' in v) v = member === 'girder' ? v.girder : v.infill;

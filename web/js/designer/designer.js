@@ -193,7 +193,7 @@ export function createDesigner(root, ctx) {
         <div class="intro-h">Start here</div>
         <p>Pick a bay and a floor system. The paper's solver sizes the infill beams and girders for strength and deflection, then checks
           walking vibration (AISC Design Guide 11, 0.5 %g). If the floor is too lively it tries each fix (heavier infills, girders, both,
-          or extra concrete topping) and keeps the one with the least embodied carbon. The result is on the right; the bay is drawn in 3D.</p>
+          or extra concrete topping) and keeps the one with the least embodied carbon. The result appears beside the 3D bay as soon as it runs.</p>
         <div class="intro-ex">${EXAMPLES.map((e, n) => `<button type="button" class="btn btn-sm" data-ex="${n}"><b>${esc(e.label)}</b><span>${esc(e.note)}</span></button>`).join('')}</div>
         <p class="tiny muted" style="margin:8px 0 0">All 40,344 published designs are in the Design Space tab. <a href="${REPO}" target="_blank" rel="noopener">Source code</a> · <a href="#/about">About the paper</a></p>
       </div>`}
@@ -731,13 +731,16 @@ export function createDesigner(root, ctx) {
 
   function sel() { return result?.captured?.[S.view] ? S.view : null; }
 
+  // the solver's steel_upsizing still returns the lowest-carbon passing pair when the initial design passes as built
+  // (it is then the initial pair); the other paths return "not needed" there, so this one is shown the same way
+  const steelNotNeeded = (res, key) => key === 'steel' && res.states?.initial?._applies && res.states.initial['Peak Acceleration'] <= (res.captured?.initial?.values?.tolerance_limit ?? 0.5);
   function stateSummary(res, key) {
     if (key === 'check') {
       const v = res.captured.check?.values || {};
       return { infill: res.request.infill_shape, girder: res.request.girder_shape, pa: v.peak_acceleration, fn: v.fn, ec: v.EC_scaled, applies: true };
     }
     const st = res.states[key];
-    return { infill: st['Infill Sizes'], girder: st['Girder Sizes'], pa: st['Peak Acceleration'], fn: st['Fundamental Frequency'], ec: st['Embodied Carbon Scaled'], applies: st._applies, add: st['Additional Topping'], upsizes: st['# of Upsizes'] };
+    return { infill: st['Infill Sizes'], girder: st['Girder Sizes'], pa: st['Peak Acceleration'], fn: st['Fundamental Frequency'], ec: st['Embodied Carbon Scaled'], applies: st._applies && !steelNotNeeded(res, key), add: st['Additional Topping'], upsizes: st['# of Upsizes'] };
   }
 
   // ------------------------------------------------------------------ rendering
@@ -850,7 +853,7 @@ export function createDesigner(root, ctx) {
 
     const story = key !== 'check' ? C.pathStory(res, key) : '';
     const notes = [
-      res.variant ? `<details class="note-chip set"><summary><b>Set by you:</b> ${esc(noteOf(res))}</summary><div>These values run through a copy of the published solver with one-line overrides; everything else is the published solver, and with them blank the copy gives the same results.${res.variant.member && Object.keys(res.variant.member).length ? ' Your camber and studs apply to your members only; the optimizer’s states use the solver’s own values.' : ''}</div></details>` : '',
+      res.variant ? `<details class="note-chip set"><summary><b>Set by you:</b> ${esc(noteOf(res))}</summary><div>These values run through a copy of the published solver with one-line overrides; everything else is the published solver, and with them blank the copy gives the same results.${res.variant.infill_count || res.variant.slab_total || res.variant.deck_gage || Object.keys(res.variant.whatif || {}).length ? ' The optimizer’s states (Initial, the mitigation paths and Best) are computed with them too, so they differ from the paper’s.' : ''}${res.variant.member && Object.keys(res.variant.member).length ? ' Your camber and studs apply to your members only; the optimizer’s states use the solver’s own values.' : ''}</div></details>` : '',
       ...C.cautions(res, summ.fn).map(c => `<details class="note-chip caution"><summary>⚠ ${c.short}</summary><div>${c.html}</div></details>`),
       story ? `<details class="note-chip story" ${store.get('storyOpen', true) ? 'open' : ''}><summary>How the solver got here</summary><div>${story}</div></details>` : '',
     ].filter(Boolean).join('');
@@ -858,7 +861,9 @@ export function createDesigner(root, ctx) {
       <div class="v-top"><div><div class="tiny muted">${res.system === 'composite' ? 'Composite' : 'Non-composite'} · ${S.mode === 'check' ? 'your design' : res.variant ? 'optimized by the paper\'s solver, with values you set' : 'optimized by the paper\'s solver'}</div>
       <h3>${esc(STATE_SHORT[key])}${key === 'best' ? ' <span class="star">★</span>' : ''}</h3></div>
       ${verdictPill(pass, structural, summ.fn)}</div>
-      ${S.mode === 'optimize' ? `<div class="small" style="margin-top:4px;color:var(--text2)">Lowest-carbon fix chosen by the solver: <b style="color:${METHOD_COLORS[method]}">${esc(methodTxt)}</b></div>` : ''}
+      ${S.mode === 'optimize' ? (method === 1
+        ? `<div class="small" style="margin-top:4px;color:var(--text2)">No mitigation needed: <b style="color:${METHOD_COLORS[method]}">the initial design passes as built</b></div>`
+        : `<div class="small" style="margin-top:4px;color:var(--text2)">Lowest-carbon fix chosen by the solver: <b style="color:${METHOD_COLORS[method]}">${esc(methodTxt)}</b></div>`) : ''}
       ${S.mode === 'check' && key === 'check' ? (() => {
         const f = ciOf(res) ? C.failingChecks(ciOf(res), v) : { structural: [], filters: [] };
         return `<div class="small" style="margin-top:6px">Strength and deflection: ${structural ? '<span class="pill pass">all pass</span>' : `<span class="pill fail">${f.structural.length} fail</span> <span style="color:var(--text2)">${esc(f.structural.join(' · '))}</span>`}</div>` +
@@ -1157,7 +1162,7 @@ export function createDesigner(root, ctx) {
     // upsizing infills and girders together is not a step-by-step path: the solver searches every infill x girder
     // pair at once and keeps the lowest-carbon one that passes. Drawn as one dashed jump from the initial design.
     const st = res.states.steel;
-    if (st?._applies && init?._applies) {
+    if (st?._applies && init?._applies && !steelNotNeeded(res, 'steel')) {
       const tipS = `<b style="color:${STATE_COLOR.steel}">${esc(STATE_SHORT.steel)}</b> <span class="tt-s">one jump</span><div>The solver searches every infill × girder pair and keeps the lowest-carbon pair that passes.</div>`;
       series.push({
         name: STATE_SHORT.steel, color: STATE_COLOR.steel, line: true, size: 0.1, dash: '8 5', legend: false,
@@ -1575,14 +1580,14 @@ export function createDesigner(root, ctx) {
     // 4 · published dataset
     let d4 = '';
     if (mt) {
-      d4 = `<div class="muted small" style="margin-bottom:6px">Row ${mt.row + 1} of <code>${res.system}_results_imperial.csv</code> in the MS-Vibration-Code release (stored as float32 in the browser, so compared to 2 × 10⁻⁶ relative).</div><table class="calc"><thead><tr><th></th><th>State</th><th>Field</th><th class="right">Solver now</th><th class="right">Published</th></tr></thead><tbody>`;
+      d4 = `<div class="muted small" style="margin-bottom:6px">Row ${mt.row + 1} of <code>${res.system}_results_imperial.csv</code> in the MS-Vibration-Code repository (stored as float32 in the browser, so compared to 2 × 10⁻⁶ relative).</div><table class="calc"><thead><tr><th></th><th>State</th><th>Field</th><th class="right">Solver now</th><th class="right">Published</th></tr></thead><tbody>`;
       for (const c of mt.checks) d4 += `<tr><td class="chk">${c.ok ? '<span class="ok-ic">✓</span>' : '<span class="bad-ic">✗</span>'}</td><td>${esc(STATE_SHORT[c.state] || c.state)}</td><td>${esc(c.field)}</td><td class="v">${C.valueHTML(c.solver)}</td><td class="v">${C.valueHTML(c.dataset)}</td></tr>`;
       d4 += '</tbody></table>';
     }
     const allOk = (va ? va.all_ok !== false : true) && rc.n_bad === 0 && sp.ok && (!mt || mt.nOk === mt.n);
     const ovr = res.variant ? esc(res.variant.note.replace(/^Set by the user instead of by the solver: /, '').replace(/\. Uses a copy[\s\S]*$/, '')) : '';
     let html = `<div class="vsum ${allOk ? 'ok' : 'bad'}"><b>${!allOk ? 'At least one check below does not pass.' : res.variant ? 'What you see is the paper\'s solver, changed only where you set values.' : 'What you see is the paper\'s solver, unaltered.'}</b>
-      ${!allOk ? 'Open its evidence to see which values differ.' : res.variant ? `Every number on screen was computed by a copy of the published solver with one-line overrides for the values you set (${ovr}), read back without error. With those values on Auto the copy gives the same results as the published cell.` : 'Every number on screen for this design was computed by the published notebooks, read back without error, and agrees with the published study wherever the study covers these inputs.'}</div>`;
+      ${!allOk ? 'Open its evidence to see which values differ.' : res.variant ? `Every engineering result for this design (members, checks, a<sub>p</sub>, f<sub>n</sub>, carbon) was computed by a copy of the published solver with one-line overrides for the values you set (${ovr}) and read back without error. With those values left blank the copy gives the same results as the published cell.` : 'Every engineering result for this design (members, checks, a<sub>p</sub>, f<sub>n</sub>, carbon) was computed by the published notebooks, read back without error, and agrees with the published study wherever the study covers these inputs. The 3D shading, walk test and unit conversions are the tool\'s own illustration.'}</div>`;
     html += card(1, 'The results on screen are the solver\'s results', 'The tool reads values from inside the calculation rather than re-deriving them. Here every result the solver reports for this design (members, deflections, a<sub>p</sub>, carbon…) is compared with the value the tool shows.',
       va ? va.all_ok !== false : null, va ? `<b>${va.n_ok} of ${va.n}</b> reported results match${va.n_known_quirk ? ` (+${va.n_known_quirk} known reporting quirk in the published code, explained in the evidence)` : ''}` : 'Not applicable to “Your design”: the solver reports no result table for a pair it did not pick. Check 2 still applies.', va ? d1 : '');
     html += card(2, 'Every calculation line is reproduced', 'Each step shown in the Calculations panel is run again on this design\'s inputs. If the tool had read a value from the wrong place, or the panel showed the wrong line, the re-run would disagree.',
@@ -1592,8 +1597,8 @@ export function createDesigner(root, ctx) {
     html += card(4, 'Same as the published study', 'The study published 40,344 designs. Where these inputs are one of them, the tool\'s members, peak acceleration, frequency, carbon and studs for every design state must equal the published row.',
       mt ? mt.nOk === mt.n : null, mt ? `<b>${mt.nOk} of ${mt.n}</b> values match published row ${mt.row + 1}` : (res._noRow === 'user' ? 'Not compared: values you set (beam count, slab, gauge or What-if) change what the solver computes, so no published row is the same design.' : 'These inputs are outside the published grid (residential, 10–50 ft spans in 1 ft steps, 25 / 50 / 75 % composite, deck over 3 spans, 200 × 200 ft floor), so there is no row to compare.'), d4);
     html += card(5, 'Checked against the thesis hand calcs', 'The two worked bays and ten spot checks in the thesis appendix (pp. 158–196), done by hand, were run through this tool with the same members. This applies to the tool as a whole, not only this design.',
-      true, '<b>361 of 365</b> hand-calculated values match to the digits shown; the other 4 are slips in the hand calcs themselves. <a href="https://github.com/farrowsky/parafloor/blob/main/docs/HAND_CALCS.md" target="_blank" rel="noopener">Value-by-value comparison</a>', '');
-    html += `<h4 style="margin:16px 0 6px">Provenance</h4><table class="prov-table"><tr><td>Solver</td><td><code>${esc(res.engine.notebook)}</code> (MS-Vibration-Code release), code cells up to <code>sizer_and_calc</code>, ${res.variant ? `run with one-line overrides for the values you set: ${ovr}` : 'run verbatim'}</td></tr>
+      true, '<b>361 of 365</b> hand-calculated values match to the digits shown; the other 4 differ through transcription or rounding in the hand calcs, not in the solver. <a href="https://github.com/farrowsky/parafloor/blob/main/docs/HAND_CALCS.md" target="_blank" rel="noopener">Value-by-value comparison</a>', '');
+    html += `<h4 style="margin:16px 0 6px">Provenance</h4><table class="prov-table"><tr><td>Solver</td><td><code>${esc(res.engine.notebook)}</code> (MS-Vibration-Code repository, commit 29da5cb), code cells up to <code>sizer_and_calc</code>, ${res.variant ? `run with one-line overrides for the values you set: ${ovr}` : 'run verbatim'}</td></tr>
       <tr><td>Notebook SHA-256</td><td><code>${esc(res.engine.notebook_sha256)}</code></td></tr><tr><td>Solver cell SHA-256</td><td><code>${esc(res.engine.solver_cell_sha256)}</code>${res.variant ? ' <span class="muted">(the published cell, before your overrides)</span>' : ''}</td></tr>
       <tr><td>Runtime</td><td>Python ${esc(res.engine.python)}, numpy ${esc(res.engine.numpy)}, pandas ${esc(res.engine.pandas)} · solve ${fmt(res.timing_s.solve, 2)} s + capture ${fmt(res.timing_s.capture, 2)} s</td></tr>
       <tr><td>Generated</td><td>${esc(res.generated_utc)} · tool ${esc(res.tool_version)}</td></tr></table>`;

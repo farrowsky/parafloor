@@ -29,6 +29,8 @@ function disclaimer() {
   chk.onchange = () => { ok.disabled = !chk.checked; };
   ok.onclick = () => store.set('disclaimer.v1', true);
   dlg.addEventListener('cancel', (e) => e.preventDefault());
+  // browsers may close a modal on Esc despite preventDefault: reopen it until the box is ticked and Continue pressed
+  dlg.addEventListener('close', () => { if (!store.get('disclaimer.v1', false)) setTimeout(() => { try { dlg.showModal(); } catch {} }, 0); });
   try { dlg.showModal(); } catch { /* old browsers: the banner still shows */ }
 }
 
@@ -37,6 +39,8 @@ async function route() {
   const hash = location.hash || '#/designer';
   const [path, qs] = hash.slice(2).split('?');
   const name = ['designer', 'explore', 'about'].includes(path) ? path : 'designer';
+  // a dialog belongs to the view it was opened from (the disclaimer stays until it is answered)
+  $$('dialog[open]').forEach(d => { if (d.id !== 'disclaimerDlg' && !d.closest(`[data-view="${name}"]`)) d.close(); });
   $$('.view').forEach(v => { v.hidden = v.dataset.view !== name; });
   $$('.tabs a').forEach(a => a.classList.toggle('on', a.dataset.route === name));
   document.title = { designer: 'Bay Designer', explore: 'Design Space', about: 'About & Method' }[name] + ` · ${APP_NAME}`;
@@ -78,7 +82,7 @@ async function renderAbout() {
   el.innerHTML = `<div class="about">
     <h1>About &amp; method</h1>
     <p class="lead"><b>${APP_NAME}</b> (${APP_TAGLINE.toLowerCase()}) is the interactive companion to <i>Carbon-Efficient Design Strategies for Mitigating Footfall
-      Vibration in Steel Framed Floor Systems</i> (S. D. Farrow, N. C. Brown and R. L. Solnosky). It runs the paper's own solver, the code
+      Vibration in Steel Framed Floor Systems</i> (S. D. Farrow, N. Brown and R. Solnosky). It runs the paper's own solver, the code
       published in the <b>MS-Vibration-Code</b> repository, so a reader can see exactly how each design in the study was produced, check
       every intermediate value, and explore the 40,344 published designs.</p>
 
@@ -153,8 +157,8 @@ async function renderAbout() {
     </ul>
 
     <h2>Cite</h2>
-    <p>S. D. Farrow, N. C. Brown, R. L. Solnosky. <i>Carbon-Efficient Design Strategies for Mitigating Footfall Vibration in Steel Framed
-      Floor Systems.</i> Engineering Structures (under review), 2026. Code and data:
+    <p>S. D. Farrow, N. Brown, R. Solnosky. <i>Carbon-Efficient Design Strategies for Mitigating Footfall Vibration in Steel Framed
+      Floor Systems.</i> Engineering Structures, in press (2026). Code and data:
       <a href="https://github.com/farrowsky/MS-Vibration-Code" target="_blank" rel="noopener">MS-Vibration-Code</a>. This tool:
       <a href="https://github.com/farrowsky/parafloor" target="_blank" rel="noopener">${APP_NAME}</a>. Both MIT License.</p>
     <p class="small muted">Department of Architectural Engineering, The Pennsylvania State University.</p>
@@ -170,7 +174,7 @@ async function renderAbout() {
     rows.push(IN_BROWSER
       ? `<tr><td>Runtime</td><td>Runs in your browser: Python compiled to WebAssembly (Pyodide ${esc(PYODIDE_VERSION)}). The Python, numpy and pandas versions are listed under each design. · tool ${esc(meta.version)}</td></tr>`
       : `<tr><td>Server runtime</td><td>Python ${esc(p.python)}, numpy ${esc(p.numpy)}, pandas ${esc(p.pandas)} · tool ${esc(meta.version)}</td></tr>`);
-    rows.push(`<tr><td>Design-space data</td><td><code>data/imperial/composite_results_imperial.csv</code> (30,258 rows) and <code>noncomposite_results_imperial.csv</code> (10,086 rows) from the MS-Vibration-Code release, packed without changing values</td></tr>`);
+    rows.push(`<tr><td>Design-space data</td><td><code>data/imperial/composite_results_imperial.csv</code> (30,258 rows) and <code>noncomposite_results_imperial.csv</code> (10,086 rows) from the MS-Vibration-Code repository (commit 29da5cb), packed without changing values</td></tr>`);
     $('#provTable').innerHTML = rows.join('');
   } catch (e) {
     $('#provTable').innerHTML = `<tr><td>Server</td><td class="muted">Not reachable (${esc(e.message)}). The Design Space module still works offline.</td></tr>`;

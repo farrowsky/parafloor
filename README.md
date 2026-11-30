@@ -1,7 +1,7 @@
 # ParaFloor
 
 Interactive companion to **_Carbon-Efficient Design Strategies for Mitigating Footfall Vibration in Steel Framed Floor Systems_**
-(S. D. Farrow, N. C. Brown and R. L. Solnosky; *Engineering Structures*, under review).
+(S. D. Farrow, N. Brown and R. Solnosky; *Engineering Structures*, in press).
 
 It runs **the paper's own solver**, the code published in
 [MS-Vibration-Code](https://github.com/farrowsky/MS-Vibration-Code), and shows everything it computes:
@@ -59,7 +59,7 @@ engine/paper/*.ipynb ──exec cells, unmodified──▶ sizer_and_calc()     
 ```
 
 1. **The paper's code, verbatim.** `server/engine.py` reads `Composite MS Code.ipynb` and `Non-Composite MS Code.ipynb`
-   (byte-identical copies of the release; checksums in `engine/paper/SHA256SUMS`). It executes the code cells up to the one
+   (byte-identical copies of the MS-Vibration-Code repository at commit 29da5cb; checksums in `engine/paper/SHA256SUMS`). It executes the code cells up to the one
    defining `sizer_and_calc` and calls that function. No solver line is re-implemented. The only wrapper is a `pd.read_csv`
    proxy that finds the two tables in `engine/paper/` and memoises them, returning a fresh deep copy on every call.
 2. **Every intermediate value.** Python's `sys.monitoring` reports each return of the solver's inner `mitigation_method()`.
@@ -92,7 +92,7 @@ the solver.
 ## Repository layout
 
 ```
-engine/paper/      the release's two notebooks and two tables (unmodified) + SHA256SUMS
+engine/paper/      MS-Vibration-Code's two notebooks and two tables (unmodified, commit 29da5cb) + SHA256SUMS
 server/            engine.py (load, run, capture, validate), calcmap.py (calc sections), service.py (the API as plain
                    functions), app.py (FastAPI wrapper)
 web/               static front end (no build step): index.html, css/, js/, js/engine/ (in-browser solver), vendor/three.js r170,
@@ -102,7 +102,7 @@ tests/             pytest suite: provenance, capture validation, published-datas
 docs/              METHOD.md, MODEL.md (3D geometry), DEPLOY.md (hosting)
 ```
 
-`web/data/*.bin` is the release's `data/imperial/*_results_imperial.csv` packed into typed arrays (floats as float32; no
+`web/data/*.bin` is MS-Vibration-Code's `data/imperial/*_results_imperial.csv` packed into typed arrays (floats as float32; no
 values changed). It is about 3 MB gzipped for all 40,344 designs. Rebuild it with:
 
 ```bash
