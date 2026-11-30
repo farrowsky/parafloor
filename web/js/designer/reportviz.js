@@ -44,25 +44,42 @@ const pickStr = (v, name) => { const x = v[name]; return Array.isArray(x) ? x[0]
 // framing plan with tributary widths (to scale)
 export function framingPlan(v) {
   const Lg = v.Girder_Span, Lj = v.Infill_Span, N = v.NumInfill, s = v.infill_spacing;
-  const W = 640, H = 330, pad = { l: 92, r: 170, t: 34, b: 46 };
-  const k = Math.min((W - pad.l - pad.r) / Lg, (H - pad.t - pad.b) / Lj);
-  const x0 = pad.l, y0 = pad.t, X = (x) => x0 + x * k, Y = (z) => y0 + z * k;
+  // the bay is interior: the neighbouring bays are drawn ghosted, the next bay across the top girder far enough to
+  // show the half of it that girder carries, and short stubs on the other sides
+  const gU = 0.64 * Lj, gD = 0.12 * Lj, gS = 0.1 * Lg;
+  const W = 640, Hmax = 430, pad = { l: 92, r: 170, t: 40, b: 54 };
+  const k = Math.min((W - pad.l - pad.r) / (Lg + 2 * gS), (Hmax - pad.t - pad.b) / (Lj + gU + gD));
+  const H = Math.max(290, pad.t + (Lj + gU + gD) * k + pad.b);          // no empty band under a wide, shallow bay
+  const x0 = pad.l + gS * k, y0 = pad.t + gU * k, X = (x) => x0 + x * k, Y = (z) => y0 + z * k;
+  const GH = { op: 0.35 };
   let b = '';
-  // tributary of a typical (first interior) infill and of one girder (half the bay)
+  // ghosted neighbouring bays: a light field, their infills at the same spacing, the girder and column lines running on
+  b += R(X(-gS), Y(-gU), (Lg + 2 * gS) * k, (Lj + gU + gD) * k, { fill: '#eef1f4' }) + R(X(0), Y(0), Lg * k, Lj * k, { fill: '#fff' });
+  b += `<g opacity="${GH.op}">`;
+  for (let q = 1; q <= N; q++) b += L(X(q * s), Y(-gU), X(q * s), Y(0), { stroke: COL.infill, w: 2 }) + L(X(q * s), Y(Lj), X(q * s), Y(Lj + gD), { stroke: COL.infill, w: 2 });
+  for (const x of [0, Lg]) b += L(X(x), Y(-gU), X(x), Y(0), { stroke: COL.infill, w: 2, dash: '5 3' }) + L(X(x), Y(Lj), X(x), Y(Lj + gD), { stroke: COL.infill, w: 2, dash: '5 3' });
+  for (const z of [0, Lj]) b += L(X(-gS), Y(z), X(0), Y(z), { stroke: COL.girder, w: 4 }) + L(X(Lg), Y(z), X(Lg + gS), Y(z), { stroke: COL.girder, w: 4 });
+  b += '</g>';
+  b += T(X(0) + 6, (Y(-gU) + Y(-Lj / 2)) / 2 + 3.5, 'Next bay (ghosted)', { size: 10, fill: COL.muted });
+  // tributary of a typical (first interior) infill, and of the top girder: half of this bay and half of the next
   const xi = s, tribI = n(v.Trib_II) ?? s;
   b += R(X(xi - tribI / 2), Y(0), tribI * k, Lj * k, { fill: COL.trib, op: 0.28 });
-  b += R(X(0), Y(0), Lg * k, (Lj / 2) * k, { fill: COL.girder, op: 0.10 });
-  // members
+  b += R(X(0), Y(-Lj / 2), Lg * k, Lj * k, { fill: COL.girder, op: 0.13 });
+  for (const z of [-Lj / 2, Lj / 2]) b += L(X(0), Y(z), X(Lg), Y(z), { stroke: COL.girder, w: 1, dash: '4 3' });
+  const halo = (x, y, t) => `<text x="${x.toFixed(1)}" y="${y.toFixed(1)}" font-size="9.5" text-anchor="middle" fill="${COL.warn}" paint-order="stroke" stroke="#fff" stroke-width="3" stroke-linejoin="round">${t}</text>`;
+  const xm = X(Lg - Math.min(Lg / 4, (Lg - N * s) / 2 + Lg / 8));
+  b += halo(xm, Y(-Lj / 4) + 3, 'L<tspan baseline-shift="sub" font-size="7">j</tspan>/2 from the next bay') + halo(xm, Y(Lj / 4) + 3, 'L<tspan baseline-shift="sub" font-size="7">j</tspan>/2 from this bay');
+  // members of this bay
   for (let q = 1; q <= N; q++) b += L(X(q * s), Y(0), X(q * s), Y(Lj), { stroke: COL.infill, w: q === 1 ? 3 : 2 });
   b += L(X(0), Y(0), X(0), Y(Lj), { stroke: COL.infill, w: 2, dash: '5 3' }) + L(X(Lg), Y(0), X(Lg), Y(Lj), { stroke: COL.infill, w: 2, dash: '5 3' });
   b += L(X(0), Y(0), X(Lg), Y(0), { stroke: COL.girder, w: 4 }) + L(X(0), Y(Lj), X(Lg), Y(Lj), { stroke: COL.girder, w: 4 });
   for (const [x, z] of [[0, 0], [Lg, 0], [0, Lj], [Lg, Lj]]) b += R(X(x) - 5, Y(z) - 5, 10, 10, { fill: COL.steel });
   // deck span direction (ribs run parallel to the girders)
-  b += T(X(Lg) - 8, Y(Lj * 0.5) + 4, 'deck ribs ⟷', { size: 10, anchor: 'end', fill: COL.muted });
+  b += T(X(Lg) - 8, Y(Lj * 0.68) + 4, 'deck ribs ⟷', { size: 10, anchor: 'end', fill: COL.muted });
   // dimensions
-  b += dimH(X(0), X(Lg), Y(Lj) + 26, `L<tspan baseline-shift="sub" font-size="8">g</tspan> = ${fmt(Lg, 2)} ft (girder span)`);
-  b += dimV(X(0) - 22, Y(0), Y(Lj), `L<tspan baseline-shift="sub" font-size="8">j</tspan> = ${fmt(Lj, 2)} ft`, { side: 'left' });
-  b += dimH(X(0), X(s), Y(0) - 14, `s = ${fmt(s, 3)} ft`);
+  b += dimH(X(0), X(Lg), Y(Lj + gD) + 30, `L<tspan baseline-shift="sub" font-size="8">g</tspan> = ${fmt(Lg, 2)} ft (girder span)`);
+  b += dimV(X(-gS) - 12, Y(0), Y(Lj), `L<tspan baseline-shift="sub" font-size="8">j</tspan> = ${fmt(Lj, 2)} ft`, { side: 'left' });
+  b += dimH(X(0), X(s), Y(-gU) - 12, `s = ${fmt(s, 3)} ft`);
   // legend
   const lx = W - pad.r + 18; let ly = pad.t + 4;
   const leg = (sw, txt) => { b += sw(lx, ly) + T(lx + 26, ly + 4, txt, { size: 10.5 }); ly += 22; };
@@ -70,14 +87,16 @@ export function framingPlan(v) {
   leg((x, y) => L(x, y, x + 18, y, { stroke: COL.infill, w: 2.5 }), `Interior infills (${N})`);
   leg((x, y) => L(x, y, x + 18, y, { stroke: COL.infill, w: 2, dash: '5 3' }), 'Infills on the column lines');
   leg((x, y) => R(x, y - 6, 18, 12, { fill: COL.trib, op: 0.4 }), `Infill tributary ${fmt(tribI, 3)} ft`);
-  leg((x, y) => R(x, y - 6, 18, 12, { fill: COL.girder, op: 0.18 }), `Girder tributary ${fmt(n(v.Trib_IG) ?? Lj, 3)} ft`);
-  b += T(lx + 26, ly - 9, '(half from this bay, shaded)', { size: 9, fill: COL.muted });
+  leg((x, y) => R(x, y - 6, 18, 12, { fill: COL.girder, op: 0.22 }), `Girder tributary ${fmt(n(v.Trib_IG) ?? Lj, 3)} ft`);
+  b += T(lx + 26, ly - 9, '(half from each bay it carries)', { size: 9, fill: COL.muted });
+  ly += 4;
+  leg((x, y) => R(x, y - 6, 18, 12, { fill: '#eef1f4', stroke: COL.line }), 'Neighbouring bays');
   ly += 6;
   ly += 6;
   const ld = [['LL', v.LL, 'psf'], ['SDL', v.SDL, 'psf'], ['Slab + deck', v.Final_Slab_SW, 'psf'], ['Added topping', v.Additional_Topping_Load || 0, 'psf']].filter(r => r[1] || r[0] !== 'Added topping');
   b += T(lx, ly, 'Area loads (solver)', { size: 10.5, weight: 700 }); ly += 16;
   for (const [a, val, u] of ld) { b += T(lx, ly, `${a}`, { size: 10.5, fill: COL.muted }) + T(lx + 140, ly, `${fmt(val, 1)} ${u}`, { size: 10.5, anchor: 'end' }); ly += 15; }
-  return svg(W, H, b, 'Framing plan with tributary widths');
+  return svg(W, H, b, 'Framing plan of an interior bay with its neighbours ghosted, and tributary widths');
 }
 
 // ---------------------------------------------------------------------------------------------------------------
