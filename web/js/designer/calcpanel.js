@@ -94,7 +94,7 @@ function varRegion(ci, cap, name, { member = null, unit } = {}) {
 function buildGroups(ci, cap, mode) {
   const vals = cap.values;
   const groups = [];
-  const chk = { id: 'checks', title: 'Strength and deflection checks', blurb: 'LRFD (AISC 360): 1.4D and 1.2D + 1.6L; design strengths φMn / φVn. Construction stage: bare steel, wet concrete, unshored. Pass / fail is the solver\'s own boolean.', items: [] };
+  const chk = { id: 'checks', title: 'Strength and deflection checks', blurb: `LRFD (AISC 360): 1.4D and 1.2D + 1.6L; design strengths φMn / φVn. ${'Sigma_Qn_II' in vals ? 'Construction stage: bare steel, wet concrete, unshored.' : 'Non-composite: the bare steel section throughout.'} Pass / fail is the solver's own boolean.`, items: [] };
   for (const grp of ['infill', 'girder', 'filters']) {
     for (const c of ci.checks[grp]) if (c.flag in vals) chk.items.push({ kind: 'check', grp, c, key: `${grp}:${c.flag}` });
   }
@@ -165,6 +165,22 @@ function itemBody(item, ci, cap) {
 // for the calc report: the same regions, static
 //   item: { kind: 'var', it: calcmap item } or { kind: 'check', c: calcmap check, grp }
 export function calcItemHTML(item, ci, cap) { return itemBody(item, ci, cap); }
+
+// audit: render every calculation item exactly as the panel and the report do, and collect each region's self-check
+// (does the line's arithmetic, with the numbers it shows, give the result it shows?)
+export function auditCalcs(ci, cap, mode = 'optimize') {
+  const out = { ok: 0, bad: 0, na: 0, badList: [] };
+  for (const g of buildGroups(ci, cap, mode)) {
+    for (const item of g.items) {
+      const html = itemBody(item, ci, cap);
+      for (const m of html.matchAll(/data-eval="(ok|bad|na)" data-name="([^"]*)"/g)) {
+        out[m[1]]++;
+        if (m[1] === 'bad') out.badList.push(`${g.id} · ${item.key} · ${m[2]}`);
+      }
+    }
+  }
+  return out;
+}
 
 // ---------------------------------------------------------------------------
 /**

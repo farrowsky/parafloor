@@ -168,9 +168,9 @@ export function buildReport({ result: res, key, calcInfo, shapes, views = [], mo
     loadTxt: `w_D ${fmt(V.pick(v, 'W_DL_II'), 3)} klf, w_L ${fmt(V.pick(v, 'W_LL_II'), 3)} klf (tributary ${fmt(V.pick(v, 'Trib_II'), 2)} ft); ${ld(v.M_II_LC1, v.M_II_LC2)}`,
   });
   const girderFig = V.beamDiagram({
-    title: `Girder ${model.girder.name}`, span: v.Girder_Span, kind: 'points', nLoads: v.NumInfill, spacing: v.infill_spacing,
+    title: `Girder ${model.girder.name}`, span: v.Girder_Span, kind: v.NumInfill > 3 ? 'udl' : 'points', nLoads: v.NumInfill, spacing: v.infill_spacing,
     Vu: V.pick(v, 'V_FL_IG'), Mu: V.pick(v, 'M_FL_IG'), phiMn: comp ? V.pick(v, 'Phi_Mn_IG') : V.pick(v, 'PhiMn_IG'), phiVn: V.pick(v, 'PhiVnx_IG'), color: '#FCAE2E',
-    loadTxt: `${v.NumInfill} infill reactions at ${fmt(v.infill_spacing, 3)} ft plus self-weight; ${ld(v.M_IG_LC1, v.M_IG_LC2)}`,
+    loadTxt: `${v.NumInfill > 3 ? `uniform load (the solver treats ${v.NumInfill} infills as distributed)` : `${v.NumInfill} infill reaction${v.NumInfill === 1 ? '' : 's'} at ${fmt(v.infill_spacing, 3)} ft`} plus self-weight; ${ld(v.M_IG_LC1, v.M_IG_LC2)}`,
   });
   const util = V.utilisation(['infill', 'girder'].flatMap(g => calcInfo.checks[g].filter(c => !c.flag || c.flag in v).map(c => {
     const r = C.checkRow(c, v);
@@ -186,6 +186,14 @@ export function buildReport({ result: res, key, calcInfo, shapes, views = [], mo
     if (twin) { twin.label += ` = ${p.label}`; twin.sel = twin.sel || p.sel; if (p.label === SHORT.best) twin.color = STATE_COLOR.best; } else acc.push({ ...p });
     return acc;
   }, []);
+  // every design each path iterated, from the initial design (the same data as the app's trade-off chart)
+  const init = res.states.initial;
+  const at = (q) => ({ pa: q['Peak Acceleration'], ec: V.ecM2(q['Embodied Carbon Scaled']) });
+  const tradePaths = init?._applies ? [
+    ...['infill', 'girder', 'conc'].filter(k => res.states[k]?._applies && res.states[k]._path?.length)
+      .map(k => ({ name: SHORT[k], color: STATE_COLOR[k], steps: [at(init), ...res.states[k]._path.map(at)] })),
+    ...(res.states.steel?._applies && !C.steelNotNeeded(res) ? [{ name: `${SHORT.steel}: one search`, color: STATE_COLOR.steel, dash: '6 4', steps: [at(init), at(res.states.steel)] }] : []),
+  ] : [];
   const sp = C.carbonSplit(cap, calcInfo);
   const va = cap.validation, rc = cap.recheck, mt = res._match;
   const pass = v.peak_acceleration <= v.tolerance_limit;
@@ -271,11 +279,11 @@ ${C.renderChecks(calcInfo, cap, res.inputs, { mode: res.mode })}</div>
 <div class="calc-sec"><h3 style="margin-top:16px">4.1 · Check calculations</h3>${mcNote}${checkCalcs}</div>
 
 <div class="calc-sec pagebreak"><h2>5 · Floor vibration — AISC Design Guide 11 (walking)</h2>
-${F(V.dg11Curve(v), 'Peak acceleration against floor frequency for this floor\'s effective weight W and damping β (the solver\'s a<sub>p</sub>/g line). The point is the design: raising f<sub>n</sub> or W moves it down the curve.')}
+${F(V.dg11Curve(v), 'DG 11 Eq. 4-1 (the solver\'s a<sub>p</sub>/g line) plotted against frequency with this floor\'s effective weight W and damping β held fixed; the point is the design. A higher f<sub>n</sub> moves the point along the curve; a larger W or β lowers the whole curve. This plot is the tool\'s illustration, not a figure from DG 11 or the paper.')}
 <div class="small muted" style="margin-bottom:6px">Chapter 4 walking-excitation procedure as coded in the solver (paper Fig. 4), in the solver's order.</div>${vibCalcs}</div>
 
 <div class="sec pagebreak"><h2>6 · Mitigation: vibration against carbon</h2>
-${F(V.tradeoff(tradePts, v.tolerance_limit), 'Every design state the solver produced: peak acceleration against embodied carbon. The shaded side exceeds the limit; the outlined point is the state in this report.')}
+${F(V.tradeoff(tradePts, v.tolerance_limit, { paths: tradePaths }), 'Every design the solver iterated: each mitigation path step by step from the initial design (upsizing infills or girders one size at a time, adding topping ¼ in at a time), the combined infill + girder search as one dashed jump, and the resulting design states as labelled dots. The shaded side exceeds the limit; the outlined dot is the state in this report.')}
 <h3>All design states</h3>${statesTable(res)}
 <h3>How each state was reached</h3><table>${['initial', 'infill', 'girder', 'conc', 'steel', 'best'].map(k => [k, C.pathStory(res, k)]).filter(([, t]) => t).map(([k, t]) => `<tr><td class="muted" style="width:22%">${NAMES[k] || k}</td><td class="small">${t}</td></tr>`).join('')}</table></div>
 

@@ -44,7 +44,7 @@ const pickStr = (v, name) => { const x = v[name]; return Array.isArray(x) ? x[0]
 // framing plan with tributary widths (to scale)
 export function framingPlan(v) {
   const Lg = v.Girder_Span, Lj = v.Infill_Span, N = v.NumInfill, s = v.infill_spacing;
-  const W = 640, H = 330, pad = { l: 60, r: 170, t: 34, b: 46 };
+  const W = 640, H = 330, pad = { l: 92, r: 170, t: 34, b: 46 };
   const k = Math.min((W - pad.l - pad.r) / Lg, (H - pad.t - pad.b) / Lj);
   const x0 = pad.l, y0 = pad.t, X = (x) => x0 + x * k, Y = (z) => y0 + z * k;
   let b = '';
@@ -153,17 +153,24 @@ export function stressBlock(v, m, title) {
     ?? (label === 'Case 1' && n(pick(v, `A_${m}`)) ? pick(v, `A_${m}`) * Fy : null);
   if (![d, bf, tf, tw, hr, tc].every(Number.isFinite)) return '';
   const slabT = hr + tc + add;
-  const W = 640, H = 340, top = 62, k = (H - top - 50) / (slabT + d);
+  const W = 700, H = 340, top = 62, k = (H - top - 50) / (slabT + d);
   const yS = top, ySteel = top + slabT * k, yBot = ySteel + d * k;   // slab top, top of steel, bottom of steel
-  const cx = 150, bfx = Math.max(bf * k, 16), twx = Math.max(tw * k, 3), tfx = Math.max(tf * k, 2);
-  const slabW = 250;                                                   // b_eff drawn with breaks (not to scale)
+  const cx = 180, bfx = Math.max(bf * k, 16), twx = Math.max(tw * k, 3), tfx = Math.max(tf * k, 2);
+  const slabW = 220;                                                   // b_eff drawn with breaks (not to scale)
   let b = ARROW;
   b += T(14, 18, `<tspan font-weight="700">${esc(title)}</tspan>  <tspan fill="${COL.muted}">${esc(label)}${label.startsWith('Case 3') ? ' (partial composite)' : label ? ' (full composite)' : ''}</tspan>`, { size: 11 });
   // slab: topping, deck ribs, compression block
   b += R(cx - slabW / 2, yS, slabW, (tc + add) * k, { fill: COL.conc, stroke: COL.concDark });
   const ribTop = yS + (tc + add) * k, pitch = 38;
-  for (let x = cx - slabW / 2; x < cx + slabW / 2 - 6; x += pitch) {
-    b += `<path d="M${(x + 6).toFixed(1)} ${ribTop.toFixed(1)} L${(x + 10).toFixed(1)} ${ySteel.toFixed(1)} L${(x + 22).toFixed(1)} ${ySteel.toFixed(1)} L${(x + 26).toFixed(1)} ${ribTop.toFixed(1)} Z" fill="${COL.conc}" stroke="${COL.concDark}"/>`;
+  if (m === 'IG') {
+    // girder: ribs run along the girder, so this section cuts across them
+    for (let c = cx - Math.floor((slabW / 2 - 12) / pitch) * pitch; c <= cx + slabW / 2 - 12; c += pitch) {
+      b += `<path d="M${(c - 10).toFixed(1)} ${ribTop.toFixed(1)} L${(c - 6).toFixed(1)} ${ySteel.toFixed(1)} L${(c + 6).toFixed(1)} ${ySteel.toFixed(1)} L${(c + 10).toFixed(1)} ${ribTop.toFixed(1)} Z" fill="${COL.conc}" stroke="${COL.concDark}"/>`;
+    }
+  } else {
+    // infill: ribs run across the infill, so this section runs along one rib
+    b += R(cx - slabW / 2, ribTop, slabW, ySteel - ribTop, { fill: COL.conc, stroke: COL.concDark, op: 0.55 });
+    b += T(cx + slabW / 2 - 6, (ribTop + ySteel) / 2 + 3.5, 'ribs ⟂ beam (rib concrete not counted)', { size: 9, anchor: 'end', fill: COL.muted });
   }
   b += L(cx - slabW / 2, ySteel, cx + slabW / 2, ySteel, { stroke: COL.steel, w: 1.2 });            // deck
   b += `<path d="M${cx - slabW / 2 - 4} ${yS - 4} l8 6 -8 6 8 6" fill="none" stroke="${COL.muted}"/><path d="M${cx + slabW / 2 + 4} ${yS - 4} l-8 6 8 6 -8 6" fill="none" stroke="${COL.muted}"/>`;
@@ -186,7 +193,7 @@ export function stressBlock(v, m, title) {
   // PNA across both diagrams
   const yPNA = Y1 > 0 ? ySteel + Y1 * k : null;
   // stress diagram: compression to the left of the axis, tension to the right
-  const ax = 455, sw = 58;
+  const ax = 530, sw = 58;
   b += L(ax, yS - 4, ax, yBot + 4, { stroke: COL.text });
   if (Number.isFinite(a) && a > 0) {
     b += R(ax - sw, yS, sw, Math.min(a, tc + add) * k, { fill: COL.comp, op: 0.5, stroke: COL.comp });
@@ -254,43 +261,80 @@ export function dg11Curve(v) {
   for (let y = 0; y <= yMax + 1e-9; y += yStep) b += L(X(0), Y(y), X(fMax), Y(y), { stroke: COL.line }) + T(pad.l - 6, Y(y) + 3.5, fmt(y, 2), { size: 9.5, anchor: 'end', fill: COL.muted });
   b += R(X(0), Y(yMax), X(fMax) - X(0), Y(lim) - Y(yMax), { fill: COL.fail, op: 0.07 });
   b += L(X(0), Y(lim), X(fMax), Y(lim), { stroke: COL.fail, w: 1.3, dash: '6 4' }) + T(X(fMax) - 4, Y(lim) - 5, `limit a₀/g = ${fmt(lim, 2)} %g`, { size: 10, anchor: 'end', fill: COL.fail });
-  let p = '';
-  for (let i = 0; i <= 160; i++) { const f = 0.6 + (fMax - 0.6) * i / 160; p += `${i ? 'L' : 'M'}${X(f).toFixed(1)} ${Y(curve(f)).toFixed(1)} `; }
-  b += `<path d="${p}" fill="none" stroke="${COL.comp}" stroke-width="2"/>`;
+  // the curve, cut off where it leaves the top of the chart (it keeps rising as f falls; it does not level off);
+  // solid over 3-9 Hz, where DG 11 applies Eq. 4-1 to walking on low-frequency floors, dashed outside it
+  const fTop = Math.max(0.05, Math.log(100 * 65 / (beta * W0 * yMax)) / 0.35);   // where the curve meets yMax
+  const seg = (fa, fb, dash) => {
+    const a0 = Math.max(fa, fTop), b0 = Math.min(fb, fMax);
+    if (b0 <= a0) return '';
+    let q = '';
+    for (let i = 0; i <= 80; i++) { const f = a0 + (b0 - a0) * i / 80; q += `${i ? 'L' : 'M'}${X(f).toFixed(1)} ${Y(curve(f)).toFixed(1)} `; }
+    return `<path d="${q}" fill="none" stroke="${COL.comp}" stroke-width="2"${dash ? ' stroke-dasharray="5 4" stroke-opacity=".7"' : ''}/>`;
+  };
+  b += seg(0, 3, true) + seg(3, 9, false) + seg(9, fMax, true);
   b += L(X(fn), Y(0), X(fn), Y(pa), { stroke: COL.muted, dash: '3 3' });
   b += `<circle cx="${X(fn).toFixed(1)}" cy="${Y(pa).toFixed(1)}" r="5.5" fill="${pa <= lim ? COL.pass : COL.fail}" stroke="#fff" stroke-width="1.5"/>`;
   b += T(X(fn) + 9, Y(pa) + 18, `f<tspan baseline-shift="sub" font-size="8">n</tspan> = ${fmt(fn, 2)} Hz, a<tspan baseline-shift="sub" font-size="8">p</tspan>/g = ${fmt(pa, 3)} %g`, { size: 10.5, weight: 700 });
   b += T((pad.l + W - pad.r) / 2, H - 6, 'floor frequency f (Hz)', { size: 10, anchor: 'middle', fill: COL.muted });
   b += `<text transform="translate(14 ${(pad.t + H - pad.b) / 2}) rotate(-90)" font-size="10" text-anchor="middle" fill="${COL.muted}">a<tspan baseline-shift="sub" font-size="8">p</tspan>/g (%g)</text>`;
-  b += T(pad.l + 8, pad.t + 12, `65 e<tspan baseline-shift="super" font-size="8">−0.35 f</tspan> / (β W): β = ${beta}, W = ${fmt(W0 / 1000, 1)} kips`, { size: 10, fill: COL.comp });
+  // the equation and its range, top right (the curve is low there)
+  b += T(X(fMax) - 6, pad.t + 14, `DG 11 Eq. 4-1: a<tspan baseline-shift="sub" font-size="8">p</tspan>/g = 65 e<tspan baseline-shift="super" font-size="8">−0.35 f</tspan> / (β W), β = ${beta}, W = ${fmt(W0 / 1000, 1)} kips`, { size: 10, anchor: 'end', fill: COL.comp });
+  b += T(X(fMax) - 6, pad.t + 28, 'solid: 3–9 Hz, the range DG 11 uses it for walking; this floor\'s W and β held fixed', { size: 9, anchor: 'end', fill: COL.muted });
   return svg(W, H, b, 'DG 11 peak acceleration against frequency');
 }
 
 // ---------------------------------------------------------------------------------------------------------------
-// mitigation trade-off: every design state, peak acceleration against embodied carbon
-export function tradeoff(points, lim) {
+// mitigation trade-off: every design the solver iterated (each step of each path, joined in order from the initial
+// design), plus the design states as labelled dots; peak acceleration against embodied carbon
+function niceStep(range, n) {
+  const raw = range / n, mag = 10 ** Math.floor(Math.log10(raw)), f = raw / mag;
+  return (f <= 1 ? 1 : f <= 2 ? 2 : f <= 2.5 ? 2.5 : f <= 5 ? 5 : 10) * mag;
+}
+export function tradeoff(points, lim, { paths = [], unit = 'kg CO₂e/m²' } = {}) {
   const pts = points.filter(p => Number.isFinite(p.pa) && Number.isFinite(p.ec));
   if (!pts.length) return '';
-  const W = 640, H = 300, pad = { l: 58, r: 24, t: 18, b: 40 };
-  const xs = pts.map(p => p.pa), ys = pts.map(p => p.ec);
-  const xMax = Math.max(lim * 1.4, ...xs) * 1.08, xMin = 0;
-  const yLo = Math.min(...ys), yHi = Math.max(...ys), yr = Math.max(yHi - yLo, yHi * 0.1);
-  const yMin = Math.max(0, yLo - yr * 0.15), yMax = yHi + yr * 0.15;
-  const X = (x) => pad.l + (x - xMin) / (xMax - xMin) * (W - pad.l - pad.r), Y = (y) => H - pad.b - (y - yMin) / (yMax - yMin) * (H - pad.t - pad.b);
+  const all = pts.concat(paths.flatMap(p => p.steps)).filter(p => Number.isFinite(p.pa) && Number.isFinite(p.ec));
+  const W = 700, H = 340, pad = { l: 64, r: 168, t: 18, b: 42 };
+  const xs = all.map(p => p.pa), ys = all.map(p => p.ec);
+  const xStep = niceStep(Math.max(lim * 1.4, ...xs) * 1.05, 5), xMax = Math.ceil(Math.max(lim * 1.4, ...xs) * 1.05 / xStep) * xStep;
+  const yLo0 = Math.min(...ys), yHi0 = Math.max(...ys), yStep = niceStep(Math.max(yHi0 - yLo0, yHi0 * 0.1) * 1.1, 5);
+  const yMin = Math.max(0, Math.floor(yLo0 / yStep) * yStep - (yLo0 % yStep < yStep * 0.15 ? yStep : 0)), yMax = Math.ceil(yHi0 / yStep) * yStep + (yHi0 % yStep > yStep * 0.85 ? yStep : 0);
+  const X = (x) => pad.l + x / xMax * (W - pad.l - pad.r), Y = (y) => H - pad.b - (y - yMin) / (yMax - yMin) * (H - pad.t - pad.b);
   let b = R(X(lim), Y(yMax), X(xMax) - X(lim), Y(yMin) - Y(yMax), { fill: COL.fail, op: 0.06 });
+  for (let y = yMin; y <= yMax + 1e-9; y += yStep) b += L(X(0), Y(y), X(xMax), Y(y), { stroke: COL.line }) + T(pad.l - 6, Y(y) + 3.5, fmt(y, yStep < 1 ? 2 : yStep < 10 ? 1 : 0), { size: 9.5, anchor: 'end', fill: COL.muted });
+  for (let x = 0; x <= xMax + 1e-9; x += xStep) b += L(X(x), Y(yMin), X(x), Y(yMax), { stroke: COL.line }) + T(X(x), H - pad.b + 14, fmt(x, 2), { size: 9.5, anchor: 'middle', fill: COL.muted });
   b += L(X(lim), Y(yMin), X(lim), Y(yMax), { stroke: COL.fail, w: 1.3, dash: '6 4' }) + T(X(lim) + 4, Y(yMax) + 12, `limit ${lim} %g`, { size: 10, fill: COL.fail });
-  for (let i = 0; i <= 4; i++) {
-    const y = yMin + (yMax - yMin) * i / 4, x = xMax * i / 4;
-    b += L(X(0), Y(y), X(xMax), Y(y), { stroke: COL.line }) + T(pad.l - 6, Y(y) + 3.5, fmt(y, 1), { size: 9.5, anchor: 'end', fill: COL.muted });
-    b += T(X(x), H - pad.b + 14, fmt(x, 2), { size: 9.5, anchor: 'middle', fill: COL.muted });
+  // every iterated design, path by path
+  for (const p of paths) {
+    const q = p.steps.filter(s => Number.isFinite(s.pa) && Number.isFinite(s.ec));
+    if (q.length < 2) continue;
+    b += `<polyline fill="none" stroke="${p.color}" stroke-width="1.6"${p.dash ? ` stroke-dasharray="${p.dash}"` : ''} stroke-opacity=".85" points="${q.map(s => `${X(s.pa).toFixed(1)},${Y(s.ec).toFixed(1)}`).join(' ')}"/>`;
+    if (!p.dash) for (const s of q.slice(1, -1)) b += `<circle cx="${X(s.pa).toFixed(1)}" cy="${Y(s.ec).toFixed(1)}" r="2.2" fill="${p.color}"/>`;
   }
-  for (const p of pts) {
-    b += `<circle cx="${X(p.pa).toFixed(1)}" cy="${Y(p.ec).toFixed(1)}" r="${p.sel ? 7 : 5}" fill="${p.color}" stroke="${p.sel ? COL.text : '#fff'}" stroke-width="${p.sel ? 2 : 1.2}"/>`;
-    b += T(X(p.pa) + 9, Y(p.ec) + 3.5, esc(p.label), { size: 9.5, weight: p.sel ? 700 : 400 });
+  // the design states, labelled; labels pushed apart vertically so none overlap
+  const lab = pts.map(p => ({ p, x: X(p.pa) + 9, y: Y(p.ec) + 3.5 })).sort((u, v) => u.y - v.y);
+  for (let i = 1; i < lab.length; i++) {
+    const prev = lab[i - 1];
+    if (Math.abs(lab[i].x - prev.x) < 150 && lab[i].y - prev.y < 13) lab[i].y = prev.y + 13;
   }
+  for (const l of lab) {
+    const p = l.p, cx = X(p.pa), cy = Y(p.ec);
+    b += `<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${p.sel ? 7 : 5}" fill="${p.color}" stroke="${p.sel ? COL.text : '#fff'}" stroke-width="${p.sel ? 2 : 1.2}"/>`;
+    if (Math.abs(l.y - (cy + 3.5)) > 1) b += L(cx + 5, cy, l.x - 2, l.y - 3.5, { stroke: COL.muted, w: 0.6 });
+    b += T(l.x, l.y, esc(p.label), { size: 9.5, weight: p.sel ? 700 : 400 });
+  }
+  // legend for the paths
+  let ly = pad.t + 8;
+  const lx = W - pad.r + 14;
+  b += T(lx, ly, 'Iterated designs', { size: 10, weight: 700 }); ly += 15;
+  for (const p of paths) {
+    b += L(lx, ly - 3.5, lx + 18, ly - 3.5, { stroke: p.color, w: 2, dash: p.dash || '' }) + T(lx + 24, ly, p.dash ? esc(p.name) : `${esc(p.name)} (${p.steps.length - 1} step${p.steps.length === 2 ? '' : 's'})`, { size: 9.5 });
+    ly += 14;
+  }
+  b += T(lx, ly + 4, 'Each line starts at the', { size: 9, fill: COL.muted }) + T(lx, ly + 15, 'initial design.', { size: 9, fill: COL.muted });
   b += T((pad.l + W - pad.r) / 2, H - 6, 'peak acceleration a_p/g (%g)', { size: 10, anchor: 'middle', fill: COL.muted });
-  b += `<text transform="translate(14 ${(pad.t + H - pad.b) / 2}) rotate(-90)" font-size="10" text-anchor="middle" fill="${COL.muted}">embodied carbon (kg CO₂e/m²)</text>`;
-  return svg(W, H, b, 'Mitigation trade-off');
+  b += `<text transform="translate(14 ${(pad.t + H - pad.b) / 2}) rotate(-90)" font-size="10" text-anchor="middle" fill="${COL.muted}">embodied carbon (${unit})</text>`;
+  return svg(W, H, b, 'Mitigation trade-off: every iterated design');
 }
 
 export const ecM2 = (ecPerFt2) => ecPerFt2 * FT2_PER_M2;

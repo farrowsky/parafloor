@@ -492,6 +492,91 @@ function flatArgs(n, cx) {
 }
 
 // ---------------------------------------------------------------------------
+// self-check: evaluate a line from the very numbers the region substitutes (Ctx.value), so a region whose
+// substituted numbers do not produce its printed result is caught (e.g. a girder line showing an infill value).
+// Python semantics for the subset the solver's arithmetic uses; undefined when any part is not a plain number.
+// ---------------------------------------------------------------------------
+const pyRound = (x, d = 0) => {                       // numpy.around: round half to even
+  const f = 10 ** d, y = x * f, r = Math.round(y);
+  return (Math.abs(y % 1) === 0.5 ? (r % 2 === 0 ? r : r - 1) : r) / f;
+};
+function E(n, cx) {
+  const num1 = (x) => (typeof x === 'number' || typeof x === 'boolean' ? x : undefined);
+  switch (n.t) {
+    case 'num': return +n.v;
+    case 'bool': return n.v;
+    case 'const': return { pi: Math.PI, e: Math.E, nan: NaN, inf: Infinity }[n.v];
+    case 'name': return num1(cx.value(n.v));
+    case 'un': {
+      const a = E(n.a, cx);
+      if (a === undefined) return undefined;
+      return n.op === '-' ? -a : n.op === '+' ? a : !a;
+    }
+    case 'bin': {
+      const a = E(n.a, cx), b = E(n.b, cx);
+      if (a === undefined || b === undefined) return undefined;
+      switch (n.op) {
+        case '+': return a + b; case '-': return a - b; case '*': return a * b; case '/': return a / b;
+        case '//': return Math.floor(a / b); case '%': return ((a % b) + b) % b; case '**': return a ** b;
+        case '<': return a < b; case '<=': return a <= b; case '>': return a > b; case '>=': return a >= b;
+        case '==': return a === b; case '!=': return a !== b;
+        case '&': case 'and': return !!a && !!b; case '|': case 'or': return !!a || !!b; case '^': return !!a !== !!b;
+        default: return undefined;
+      }
+    }
+    case 'call': {
+      const flat = () => {
+        const out = [];
+        for (const a of n.args) {
+          if (a.t === 'tuple') out.push(...a.items.map(x => E(x, cx)));
+          else if (a.t === 'call' && ['stack', 'concatenate', 'vstack'].includes(a.fn) && a.args[0]?.t === 'tuple') out.push(...a.args[0].items.map(x => E(x, cx)));
+          else out.push(E(a, cx));
+        }
+        return out.some(x => x === undefined) ? undefined : out.map(Number);
+      };
+      const a0 = () => E(n.args[0], cx);
+      switch (n.fn) {
+        case 'sqrt': { const a = a0(); return a === undefined ? a : Math.sqrt(a); }
+        case 'exp': { const a = a0(); return a === undefined ? a : Math.exp(a); }
+        case 'log': { const a = a0(); return a === undefined ? a : Math.log(a); }
+        case 'log10': { const a = a0(); return a === undefined ? a : Math.log10(a); }
+        case 'abs': case 'fabs': { const a = a0(); return a === undefined ? a : Math.abs(a); }
+        case 'ceil': { const a = a0(); return a === undefined ? a : Math.ceil(a); }
+        case 'floor': { const a = a0(); return a === undefined ? a : Math.floor(a); }
+        case 'isnan': { const a = a0(); return a === undefined ? a : Number.isNaN(a); }
+        case 'around': case 'round': { const a = a0(), d = n.args[1] ? E(n.args[1], cx) : 0; return a === undefined || d === undefined ? undefined : pyRound(a, d); }
+        case 'minimum': case 'min': case 'amin': { const v = flat(); return v && (v.some(Number.isNaN) ? NaN : Math.min(...v)); }
+        case 'maximum': case 'max': case 'amax': { const v = flat(); return v && (v.some(Number.isNaN) ? NaN : Math.max(...v)); }
+        case 'nanmin': { const v = flat(); return v && Math.min(...v.filter(x => !Number.isNaN(x))); }
+        case 'nanmax': { const v = flat(); return v && Math.max(...v.filter(x => !Number.isNaN(x))); }
+        case 'where': {
+          const c = E(n.args[0], cx);
+          if (c === undefined) return undefined;
+          return E(n.args[c ? 1 : 2], cx);
+        }
+        default: return undefined;
+      }
+    }
+    default: return undefined;
+  }
+}
+// does the line's own arithmetic, with the numbers shown, give the result shown?  'ok' | 'bad' | 'na'
+function selfCheck(tree, cx, v) {
+  const e = E(tree, cx);
+  if (e === undefined || v === undefined || v === null || (typeof v !== 'number' && typeof v !== 'boolean')) return 'na';
+  if (typeof v === 'boolean') return Boolean(e) === v ? 'ok' : 'bad';
+  if (typeof e === 'boolean') return 'na';
+  if (Number.isNaN(v) || Number.isNaN(e)) return Number.isNaN(v) && Number.isNaN(e) ? 'ok' : 'bad';
+  if (!Number.isFinite(v) || !Number.isFinite(e)) return v === e ? 'ok' : 'bad';
+  return Math.abs(e - v) <= 1e-7 * Math.max(1, Math.abs(v)) ? 'ok' : 'bad';
+}
+export function evaluateLine(code, values, orient = {}, member = null) {
+  const sa = splitAssign(code);
+  if (!sa) return undefined;
+  try { return E(parse(sa.rhs), new Ctx({ values, orient, member })); } catch { return undefined; }
+}
+
+// ---------------------------------------------------------------------------
 // one worksheet region for a captured variable
 // ---------------------------------------------------------------------------
 // split "target = rhs  # comment" (first plain '=')
@@ -517,7 +602,9 @@ export function resultHTML(v, unit) {
  */
 export function region({ name, code, values, orient, member = null, unit }) {
   // which member a shape-table value on the right belongs to: the caller's, else the left-hand name's (_IG = girder)
-  member = member || (/_IG\b|girder/i.test(name) ? 'girder' : /_II\b|infill/i.test(name) ? 'infill' : null);
+  // the captured orientation says it outright (c = varies with the girder, r = with the infill); otherwise the name
+  member = member || (orient?.[name] === 'c' ? 'girder' : orient?.[name] === 'r' ? 'infill'
+    : /_IG\b|girder/i.test(name) ? 'girder' : /_II\b|infill/i.test(name) ? 'infill' : null);
   const u = unit ?? unitOf(name);
   let v = values[name];
   if (v && typeof v === 'object' && !Array.isArray(v) && 'infill' in v) v = member === 'girder' ? v.girder : v.infill;
@@ -536,8 +623,11 @@ export function region({ name, code, values, orient, member = null, unit }) {
   const sub = R(tree, cv);
   if (cs.unknown) return { html: `<div class="mc">${row(lhs, '=', res)}</div>`, ok: false };
   const plain = tree.t === 'num' || tree.t === 'const' || tree.t === 'bool';
+  // the region checks itself: the numbers it shows must give the result it shows
+  const check = plain ? 'na' : selfCheck(tree, new Ctx({ values, orient, member }), v);
   let html = row(lhs, ':=', sym.h);
   if (!plain && cv.used) html += row('', '=', sub.h, ' mc-sub');
   if (!plain) html += row('', '=', res);
-  return { html: `<div class="mc">${html}</div>`, ok: true };
+  if (check === 'bad') html += row('', '', '<span class="bad-ic">✗ the numbers shown do not reproduce this result; please report it</span>');
+  return { html: `<div class="mc" data-eval="${check}" data-name="${esc(name)}">${html}</div>`, ok: true, check };
 }
