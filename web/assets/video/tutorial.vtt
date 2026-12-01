@@ -1,0 +1,197 @@
+WEBVTT
+
+00:00:04.700 --> 00:00:08.665
+ParaFloor is the interactive companion
+to our paper on carbon-efficient ways
+
+00:00:08.665 --> 00:00:11.221
+to fix footfall vibration
+in steel-framed floors.
+
+00:00:11.897 --> 00:00:14.600
+It runs the paper's own solver
+right in your browser,
+
+00:00:14.600 --> 00:00:18.936
+so every number you see comes from the same code
+that produced the published results.
+
+00:00:19.737 --> 00:00:24.214
+Start by picking a bay.
+This is a 30 × 30 ft composite bay.
+
+00:00:24.868 --> 00:00:29.153
+The solver sizes the infill beams
+and girders for strength and deflection,
+
+00:00:29.153 --> 00:00:33.322
+then checks walking vibration
+against Design Guide 11's limit of 0.5 %g.
+
+00:00:33.997 --> 00:00:36.029
+As built, this floor is too lively,
+
+00:00:36.029 --> 00:00:40.556
+so the solver tries each fix and keeps
+the one with the least embodied carbon.
+
+00:00:41.356 --> 00:00:48.360
+The best design meets the limit at 0.45 %g,
+with a floor frequency of about 5.7 Hz.
+
+00:00:48.989 --> 00:00:50.909
+It uses heavier infills and girders:
+
+00:00:51.496 --> 00:00:55.426
+a W21×44 infill and a W24×55 girder.
+
+00:00:56.243 --> 00:00:58.865
+Its carbon per square foot
+is shown right next to it.
+
+00:00:59.666 --> 00:01:01.870
+The 3D view is the actual bay.
+
+00:01:02.463 --> 00:01:05.161
+The mode-shape overlay
+shows how the floor moves,
+
+00:01:05.161 --> 00:01:08.189
+and Vibrate animates it,
+exaggerated so you can see it.
+
+00:01:08.793 --> 00:01:12.430
+Walk test sends a walker across the floor,
+and you can click anywhere to stomp.
+
+00:01:12.975 --> 00:01:15.230
+Turn on Neighbours
+to see the surrounding bays:
+
+00:01:15.801 --> 00:01:19.701
+this is an interior bay, and its girders
+carry half of the next bay as well.
+
+00:01:21.916 --> 00:01:25.389
+Under the 3D view is every design
+the solver considered.
+
+00:01:25.986 --> 00:01:28.680
+Initial is the lightest design
+that passes strength.
+
+00:01:29.328 --> 00:01:32.012
+From there it tries heavier infills,
+heavier girders,
+
+00:01:32.012 --> 00:01:34.392
+extra concrete topping,
+or both kinds of steel.
+
+00:01:35.056 --> 00:01:38.600
+Here, upsizing girders alone
+runs out of shapes before it passes,
+
+00:01:38.600 --> 00:01:42.679
+and topping works but costs more carbon.
+Upsizing both wins.
+
+00:01:45.549 --> 00:01:48.163
+The trade-off chart puts
+all of those on one plot:
+
+00:01:48.725 --> 00:01:51.570
+peak acceleration across, embodied carbon up.
+
+00:01:52.475 --> 00:01:53.928
+The dashed line is the limit.
+
+00:01:54.460 --> 00:01:58.004
+Click any point to load
+that design into the 3D view.
+
+00:02:00.612 --> 00:02:02.412
+Nothing here is a black box.
+
+00:02:03.051 --> 00:02:07.605
+The Calcs tab shows every line the solver ran,
+written out like a hand calculation:
+
+00:02:08.240 --> 00:02:10.859
+the symbols, the numbers
+that went in, and the result.
+
+00:02:11.506 --> 00:02:15.285
+A check mark means the tool re-ran
+that exact line and got the same value.
+
+00:02:15.859 --> 00:02:19.556
+The validation box confirms that the outputs
+match the published dataset.
+
+00:02:24.057 --> 00:02:27.049
+Calc report puts it all in
+one printable document:
+
+00:02:27.640 --> 00:02:31.313
+the framing plan, shear and moment diagrams,
+the composite sections,
+
+00:02:31.313 --> 00:02:35.904
+the utilisation of every check, and
+the vibration check on its Design Guide 11 curve,
+
+00:02:35.904 --> 00:02:37.795
+with every calculation behind them.
+
+00:02:38.516 --> 00:02:40.842
+It's stamped not for design on every page.
+
+00:02:41.399 --> 00:02:42.987
+To keep a copy, click Print,
+
+00:02:42.987 --> 00:02:46.730
+then choose Save as PDF as the printer,
+or open it in its own tab.
+
+00:02:47.551 --> 00:02:50.717
+Switch to Custom design
+to choose the members yourself:
+
+00:02:51.260 --> 00:02:53.957
+the spans, the slab, the camber and the studs.
+
+00:02:54.667 --> 00:02:58.706
+Here a W18×35 infill passes
+every strength and deflection check,
+
+00:02:58.706 --> 00:03:01.988
+but the floor is too lively
+for the vibration limit.
+
+00:03:06.647 --> 00:03:09.572
+What-if lets you change
+assumptions the paper held fixed,
+
+00:03:09.572 --> 00:03:11.368
+like damping or the carbon factors.
+
+00:03:12.127 --> 00:03:15.284
+Those results are labelled,
+because they're no longer the paper's.
+
+00:03:17.385 --> 00:03:22.809
+The Design Space tab maps every published design,
+over 40,000 bays across both systems,
+
+00:03:22.809 --> 00:03:27.858
+so you can see how span, slab and system choices
+play out across the whole study.
+
+00:03:28.758 --> 00:03:31.819
+ParaFloor is a research showcase,
+not a design tool.
+
+00:03:32.605 --> 00:03:36.558
+Explore the study, check the calculations,
+and read the paper for the full method.

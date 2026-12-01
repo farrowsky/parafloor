@@ -240,13 +240,13 @@ const SYM = {
   n: ['n', ''], effective_conc_width: ['b', 'e,j'], transformed_conc_width: ['b', 'tr,j'], transformed_conc_area: ['A', 'tr,j'],
   y_bar_infill: ['ȳ', 'j'], infill_depth: ['d', 'j'], infill_area: ['A', 'j'], infill_sw: ['w', 'sw,j'],
   Ij: ['I', 'j'], wj: ['w', 'j'], DEF_j: ['Δ', 'j'], fj: ['f', 'j'], de: ['d', 'e'], Ds: ['D', 's'], Dj: ['D', 'j'], Cj: ['C', 'j'],
-  Bj: ['B', 'j'], floor_width: ['W', 'floor'], floor_width_check: ['B', 'j,max'], Bj_check: ['B_j OK', ''], Wj: ['W', 'j'],
+  Bj: ['B', 'j'], floor_width: ['W', 'floor'], floor_width_check: ['B', 'j,max'], Bj_check: ['B', 'j ≤ ⅔W'], Wj: ['W', 'j'],
   effective_conc_width_girder: ['b', 'e,g'], transformed_conc_width_girder: ['b', 'tr,g'], transformed_conc_area_girder: ['A', 'tr,g'],
   transformed_conc_width_deck: ['b', 'tr,rib'], transformed_conc_area_deck: ['A', 'tr,rib'], y_bar_girder: ['ȳ', 'g'],
   girder_depth: ['d', 'g'], girder_area: ['A', 'g'], girder_sw: ['w', 'sw,g'], Ig: ['I', 'g'], wg: ['w', 'g'], DEF_g: ['Δ', 'g'],
   fg: ['f', 'g'], Dg: ['D', 'g'], Cg: ['C', 'g'], Bg: ['B', 'g'], floor_length: ['L', 'floor'], floor_length_check: ['B', 'g,max'],
-  Bg_check: ['B_g OK', ''], Wg: ['W', 'g'], fn: ['f', 'n'], girder_deflection_reduction: ['L_g<B_j', ''], DEF_g_reduced: ['Δ′', 'g'],
-  W: ['W', ''], ap_over_g: ['aₚ/g', ''], peak_acceleration: ['a', 'p'], vibration_check: ['vib OK', ''],
+  Bg_check: ['B', 'g ≤ ⅔L'], Wg: ['W', 'g'], fn: ['f', 'n'], girder_deflection_reduction: ['L', 'g < Bj'], DEF_g_reduced: ['Δ′', 'g'],
+  W: ['W', ''], ap_over_g: ['aₚ/g', ''], peak_acceleration: ['a', 'p'], vibration_check: ['a', 'p/g ≤ a0/g'],
   bay_area: ['A', 'bay'], steel_w_infill: ['m', 'steel,j'], steel_w_girder: ['m', 'steel,g'], steel_w: ['m', 'steel'],
   steel_deck_w: ['m', 'deck'], per_stud_w: ['m', 'stud'], studs_w_infill: ['m', 'studs,j'], studs_w_girder: ['m', 'studs,g'],
   studs_w: ['m', 'studs'], conc_w: ['m', 'conc'], Conc_ECV: ['ECF', 'c'], EC: ['EC', ''], EC_scaled: ['EC', 'A'], LB_TO_KG: ['k', 'kg/lb'],
@@ -287,9 +287,19 @@ export function symParts(name) {
   return { b, sub: subs.join(',') };
 }
 
+// comparisons the solver names as one variable, written out in full
+const SYM_HTML = {
+  Bj_check: '<i>B</i><sub>j</sub> ≤ ⅔ <i>W</i><sub>floor</sub>',
+  Bg_check: '<i>B</i><sub>g</sub> ≤ ⅔ <i>L</i><sub>floor</sub>',
+  girder_deflection_reduction: '<i>L</i><sub>g</sub> &lt; <i>B</i><sub>j</sub>',
+  vibration_check: '<i>a</i><sub>p</sub>/<i>g</i> ≤ <i>a</i><sub>0</sub>/<i>g</i>',
+};
+// yes/no conditions that pick a formula, not checks: shown neutral, never as a failure
+export const INFO_FLAGS = /^(girder_deflection_reduction|Case_\w+|Compact|Noncompact\d?|Slender)$/;
+
 export function symHTML(name, { link = true } = {}) {
   const { b, sub } = symParts(name);
-  const inner = `<i>${esc(b)}</i>${sub ? `<sub>${esc(sub)}</sub>` : ''}`;
+  const inner = SYM_HTML[name] || `<i>${esc(b)}</i>${sub ? `<sub>${esc(sub)}</sub>` : ''}`;
   return link ? `<span class="mv" data-var="${esc(name)}" title="${esc(name)}">${inner}</span>` : `<span class="mv">${inner}</span>`;
 }
 
@@ -610,7 +620,8 @@ export function region({ name, code, values, orient, member = null, unit }) {
   if (v && typeof v === 'object' && !Array.isArray(v) && 'infill' in v) v = member === 'girder' ? v.girder : v.infill;
   v = one(v);
   const lhs = symHTML(name);
-  const res = resultHTML(v, typeof v === 'boolean' ? '' : u);
+  const res = typeof v === 'boolean' && INFO_FLAGS.test(name)
+    ? `<span class="pill mpill">${v ? 'true' : 'false'}</span>` : resultHTML(v, typeof v === 'boolean' ? '' : u);
   const row = (a, o, b, cls = '') => `<div class="mc-a">${a}</div><div class="mc-o">${o}</div><div class="mc-b${cls}">${b}</div>`;
   if (!code) return { html: `<div class="mc">${row(lhs, '=', res)}</div>`, ok: true, input: true };
   const sa = splitAssign(code);

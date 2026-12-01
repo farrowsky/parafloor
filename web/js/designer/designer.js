@@ -195,7 +195,7 @@ export function createDesigner(root, ctx) {
           walking vibration (AISC Design Guide 11, 0.5 %g). If the floor is too lively it tries each fix (heavier infills, girders, both,
           or extra concrete topping) and keeps the one with the least embodied carbon. The result appears beside the 3D bay as soon as it runs.</p>
         <div class="intro-ex">${EXAMPLES.map((e, n) => `<button type="button" class="btn btn-sm" data-ex="${n}"><b>${esc(e.label)}</b><span>${esc(e.note)}</span></button>`).join('')}</div>
-        <p class="tiny muted" style="margin:8px 0 0">All 40,344 published designs are in the Design Space tab. <a href="${REPO}" target="_blank" rel="noopener">Source code</a> · <a href="#/about">About the paper</a></p>
+        <p class="tiny muted" style="margin:8px 0 0">All 40,344 published designs are in the Design Space tab. New here? <a href="#/tutorial">Watch the tutorial</a> · <a href="${REPO}" target="_blank" rel="noopener">Source code</a> · <a href="#/about">About the paper</a></p>
       </div>`}
       <div class="quick-card stale-dim" id="quick" aria-live="polite" hidden></div>
       <div class="panel-title">Floor system</div>

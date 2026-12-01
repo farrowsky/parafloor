@@ -38,12 +38,16 @@ function disclaimer() {
 async function route() {
   const hash = location.hash || '#/designer';
   const [path, qs] = hash.slice(2).split('?');
-  const name = ['designer', 'explore', 'about'].includes(path) ? path : 'designer';
+  const name = ['designer', 'explore', 'tutorial', 'about'].includes(path) ? path : 'designer';
   // a dialog belongs to the view it was opened from (the disclaimer stays until it is answered)
   $$('dialog[open]').forEach(d => { if (d.id !== 'disclaimerDlg' && !d.closest(`[data-view="${name}"]`)) d.close(); });
   $$('.view').forEach(v => { v.hidden = v.dataset.view !== name; });
   $$('.tabs a').forEach(a => a.classList.toggle('on', a.dataset.route === name));
-  document.title = { designer: 'Bay Designer', explore: 'Design Space', about: 'About & Method' }[name] + ` · ${APP_NAME}`;
+  // on a phone the tabs scroll sideways: keep the current one in view
+  const onTab = $('.tabs a.on'), bar = onTab?.parentElement;
+  if (bar && bar.scrollWidth > bar.clientWidth) bar.scrollLeft = Math.max(0, onTab.offsetLeft - (bar.clientWidth - onTab.offsetWidth) / 2);
+  document.title = { designer: 'Bay Designer', explore: 'Design Space', tutorial: 'Tutorial', about: 'About & Method' }[name] + ` · ${APP_NAME}`;
+  if (name !== 'tutorial') $('#view-tutorial video')?.pause();
   if (name === 'designer') {
     if (!designer) designer = createDesigner($('#view-designer'), {});
     await designer.show(qs);
@@ -53,6 +57,8 @@ async function route() {
       explorer = mod.createExplorer($('#view-explore'), { openInDesigner });
     }
     explorer.show(qs);
+  } else if (name === 'tutorial') {
+    renderTutorial();
   } else if (name === 'about') {
     renderAbout();
     const target = new URLSearchParams(qs || '').get('s');
@@ -70,6 +76,41 @@ $$('[data-scroll]').forEach(a => a.addEventListener('click', (e) => {
   e.preventDefault();
   location.hash = `#/about?s=${a.dataset.scroll}`;
 }));
+
+// ---------------------------------------------------------------- Tutorial
+let tutorialDone = false;
+async function renderTutorial() {
+  if (tutorialDone) return;
+  tutorialDone = true;
+  const el = $('#view-tutorial');
+  const V = 'assets/video/';
+  let chapters = [];
+  try { chapters = await fetch(V + 'tutorial_chapters.json').then(r => r.json()); } catch { /* the video still plays */ }
+  const mmss = (t) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
+  el.innerHTML = `<div class="about tutorial">
+    <h1>Tutorial</h1>
+    <p class="lead">A short walk-through of ${APP_NAME}: running a bay, reading the result, the mitigation paths, the
+      calculations and the printable report, your own designs, and the published design space.</p>
+    <div class="tut-video"><video controls preload="metadata" playsinline poster="${V}tutorial_poster.jpg">
+      <source src="${V}tutorial.mp4" type="video/mp4">
+      <track kind="captions" src="${V}tutorial.vtt" srclang="en" label="English">
+      Your browser can't play this video. <a href="${V}tutorial.mp4">Download it</a> instead.
+    </video></div>
+    ${chapters.length ? `<h2>Chapters</h2><ol class="tut-ch">${chapters.map(c =>
+      `<li><a href="#" data-t="${c.start}"><span class="t">${mmss(c.start)}</span>${c.title}</a></li>`).join('')}</ol>` : ''}
+    <p class="tiny muted">Captions are available from the player's CC button. The narration is synthetic speech
+      (Chatterbox text-to-speech). ${APP_NAME} is a research showcase, not a design tool: see the
+      <a href="#/about?s=disclaimer">disclaimer</a>.</p>
+    <p><a class="btn btn-primary" href="#/designer">Open the Bay Designer</a></p>
+  </div>`;
+  const video = $('video', el);
+  $$('.tut-ch a', el).forEach(a => a.addEventListener('click', (e) => {
+    e.preventDefault();
+    video.currentTime = +a.dataset.t;
+    video.play();
+    video.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }));
+}
 
 // ---------------------------------------------------------------- About & Method
 let aboutDone = false;

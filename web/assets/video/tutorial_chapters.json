@@ -1,0 +1,62 @@
+[
+ {
+  "n": 1,
+  "title": "What this is",
+  "start": 0.0
+ },
+ {
+  "n": 2,
+  "title": "Run a bay",
+  "start": 19.4
+ },
+ {
+  "n": 3,
+  "title": "Read the result",
+  "start": 41.1
+ },
+ {
+  "n": 4,
+  "title": "See the floor move",
+  "start": 59.4
+ },
+ {
+  "n": 5,
+  "title": "Step through the fixes",
+  "start": 81.6
+ },
+ {
+  "n": 6,
+  "title": "The trade-off",
+  "start": 103.9
+ },
+ {
+  "n": 7,
+  "title": "Check the calculations",
+  "start": 120.3
+ },
+ {
+  "n": 8,
+  "title": "The calculation report",
+  "start": 140.1
+ },
+ {
+  "n": 9,
+  "title": "Try your own design",
+  "start": 167.3
+ },
+ {
+  "n": 10,
+  "title": "What-if",
+  "start": 184.6
+ },
+ {
+  "n": 11,
+  "title": "The whole study",
+  "start": 195.8
+ },
+ {
+  "n": 12,
+  "title": "Close",
+  "start": 208.2
+ }
+]

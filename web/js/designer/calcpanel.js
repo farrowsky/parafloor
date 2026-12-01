@@ -4,7 +4,7 @@
 import { esc } from '../lib/dom.js';
 import { fmt, fmtFixed } from '../lib/units.js';
 import * as C from './calcs.js';
-import { region, symHTML, unitOf, num, splitAssign, parse, one } from './mathcad.js';
+import { region, symHTML, unitOf, num, splitAssign, parse, one, INFO_FLAGS } from './mathcad.js';
 
 const GROUP_ORDER = ['vibration', 'inputs', 'deck', 'comp_II', 'loads_II', 'defl_II', 'nc_II', 'comp_IG', 'loads_IG', 'ltb_IG', 'defl_IG', 'nc_IG', 'selection', 'carbon'];
 
@@ -14,8 +14,9 @@ function memberVal(v, member) {
 }
 
 // short value for a collapsed row
-function brief(v, unit) {
+function brief(v, unit, name = '') {
   if (v === undefined) return '<span class="muted">—</span>';
+  if (typeof v === 'boolean' && INFO_FLAGS.test(name)) return `<span class="pill">${v}</span>`;   // picks a formula; not a check
   if (typeof v === 'boolean') return v ? '<span class="pill pass">true</span>' : '<span class="pill fail">false</span>';
   if (v === null) return '<span class="muted">n/a</span>';
   if (Array.isArray(v)) return `${v.map(x => num(x)).join(' / ')}${unit ? ` <span class="mu">${unit}</span>` : ''}`;
@@ -140,7 +141,7 @@ function itemSummary(item, cap) {
   const unit = unitOf(it.var) || it.unit || '';
   return {
     label: it.label + (it.member ? ` <span class="ctag">${it.member}</span>` : ''),     // calcmap labels are our own HTML (sup, √)
-    right: `<span class="cv">${symHTML(it.var, { link: false })} = ${brief(v, unit)}</span>`,
+    right: `<span class="cv">${symHTML(it.var, { link: false })} = ${brief(v, unit, it.var)}</span>`,
     text: `${it.label.replace(/<[^>]+>/g, '')} ${it.var} ${(it.symbol || '').replace(/<[^>]+>/g, '')}`,
   };
 }

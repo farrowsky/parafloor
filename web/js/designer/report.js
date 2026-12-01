@@ -313,7 +313,7 @@ ${va ? `<tr><td style="width:46%">Solver output columns reproduced from captured
 <div class="foot">${disc}
 Cite: S. D. Farrow, N. Brown, R. Solnosky, <i>Carbon-Efficient Design Strategies for Mitigating Footfall Vibration in Steel Framed Floor Systems</i>, Engineering Structures, in press (2026). Code and data: MS-Vibration-Code (MIT License).</div>
 </div>
-<script>${FIT_JS}document.getElementById('dl').onclick=function(){var a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['<!doctype html>'+document.documentElement.outerHTML],{type:'text/html'}));a.download=${JSON.stringify(`calc_report_${res.system}_${res.inputs.Girder_Span}x${res.inputs.Infill_Span}_${key}.html`)};a.click();};<\/script>
+<script>${FIT_JS}if(window.frameElement){document.querySelector('.toolbar').style.display='none';}document.getElementById('dl').onclick=function(){var a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['<!doctype html>'+document.documentElement.outerHTML],{type:'text/html'}));a.download=${JSON.stringify(`calc_report_${res.system}_${res.inputs.Girder_Span}x${res.inputs.Infill_Span}_${key}.html`)};a.click();};<\/script>
 </body></html>`;
   return doc;
 }
@@ -330,16 +330,18 @@ export function openReport(args) {
   wrap.innerHTML = `<div class="lb-head"><h3>Calculation report</h3><span class="spacer"></span>
     <button class="btn btn-sm btn-primary" id="rvPrint">Print / save as PDF</button>
     <button class="btn btn-sm" id="rvTab">Open in new tab</button>
+    <button class="btn btn-sm" id="rvDl">Download HTML</button>
     <button class="btn btn-sm" id="rvClose" aria-label="Close the report">✕ Close</button></div>
     <iframe title="Calculation report" style="width:100%;height:100%;border:0;background:#e9edf2"></iframe>`;
   document.body.append(wrap);
   const frame = wrap.querySelector('iframe');
-  frame.srcdoc = html;
+  frame.srcdoc = html.replace('</head>', '<style>.toolbar{display:none}</style></head>');   // the viewer has its own toolbar
   const close = () => { wrap.remove(); document.removeEventListener('keydown', esc); };
   const esc = (e) => { if (e.key === 'Escape') close(); };
   document.addEventListener('keydown', esc);
   wrap.querySelector('#rvClose').onclick = close;
   wrap.querySelector('#rvPrint').onclick = () => frame.contentWindow?.print();
+  wrap.querySelector('#rvDl').onclick = () => frame.contentDocument?.getElementById('dl')?.click();
   wrap.querySelector('#rvTab').onclick = () => {
     const url = URL.createObjectURL(new Blob([html], { type: 'text/html' }));
     const w = window.open(url, '_blank', 'noopener');
