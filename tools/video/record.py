@@ -304,7 +304,7 @@ def scenes_actions(r: Rec):
         r.click(btn('Walk test', '#vpTools'))
         vp = r.box(p.locator('#vp'))
         r.zoom(rect=(vp['x'] + vp['width'] * 0.16, vp['y'] + vp['height'] * 0.2, vp['x'] + vp['width'] * 0.84, vp['y'] + vp['height'] * 0.82), smax=1.7, ms=900)
-        p.wait_for_function("() => /building to peak/.test(document.querySelector('#hudLive')?.textContent || '')", timeout=15000)
+        p.wait_for_function("() => +((document.querySelector('#hudLive')?.textContent || '').match(/walker at\s*([-\d.]+)/) || [])[1] >= 20", timeout=15000)   # past the peak
         r.at(SAY_AT(4, 'You can also click') - 0.4)
         vx, vy = r.center(p.locator('#vp canvas').first)
         r.click_at(vx + 30, vy + 50, dur=0.8)

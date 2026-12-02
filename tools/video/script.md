@@ -30,7 +30,7 @@ Each scene: **what's on screen** (the actions, in order), then the narration the
 
 **Screen:** Overlay → **Mode shape**, then **Peak accel.**; Motion → **Vibrate**; then **Walk test**. Click the floor once to stomp. Show → **Neighbours** on, then off.
 
-> The 3D view is the actual bay. The mode-shape overlay shows how the floor bends. The peak-acceleration overlay spreads the solver's result across it, turning red at the limit. Vibrate animates it, exaggerated so you can see it. Walk test sends a walker across the floor. They stop at mid-bay, stepping in place, until the response builds to its peak. You can also click anywhere to stomp. Turn on Neighbours to see the surrounding bays: this is an interior bay, and its girders carry half of the next bay as well.
+> The 3D view is the actual bay. The mode-shape overlay shows how the floor bends. The peak-acceleration overlay spreads the solver's result across it, turning red at the limit. Vibrate animates it, exaggerated so you can see it. Walk test sends a walker across the floor. The response builds as they near the middle and peaks just after they pass it, at the design value the solver reports. You can also click anywhere to stomp. Turn on Neighbours to see the surrounding bays: this is an interior bay, and its girders carry half of the next bay as well.
 
 ## 5. Step through the fixes (≈ 30 s)
 

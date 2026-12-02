@@ -25,7 +25,9 @@ All colour maps use the paper's colormap (`#4178BE → #85C1E9 → #A3B376 → #
   contour. DG 11 reports one a<sub>p</sub>/g at mid-bay; the map shows where the floor moves most, and is an illustration.
 * **Deflection** maps (Δ<sub>j</sub> + Δ<sub>g</sub>) φ, the DG 11 static deflections that set f<sub>n</sub>.
 * **Vibrate** animates φ at f<sub>n</sub> (slowed down; the deflection scale is exaggerated). **Walk test** moves a
-  walker across the bay at the chosen pace, rippling the slab at each footfall, and shows a<sub>p</sub>·φ at the walker.
+  walker across the bay at the chosen pace, rippling the slab at each footfall. The response builds up and decays as
+  1 − e<sup>−t/τ</sup>, τ = 1/(2πβf<sub>n</sub>), and is scaled to peak at exactly a<sub>p</sub> just after the walker
+  passes mid-bay (the floor lags the walker): DG 11's a<sub>p</sub> is the peak for a walker crossing the floor (R = 0.5 allows for a walker who keeps moving).
   **Click to stomp** sends a ripple and reports φ and a<sub>p</sub>·φ at the point. These are visual effects; the
   numbers they show are the solver's DG 11 quantities scaled by φ.
 * **B<sub>j</sub> / B<sub>g</sub>** draws the DG 11 effective panel widths (`Bj`, `Bg`) centred on the bay, over the

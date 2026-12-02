@@ -35,7 +35,7 @@ const GLOSSARY = [
   ['Motion', [
     ['Still', 'No animation.'],
     ['Vibrate', 'The floor moving at its frequency f<sub>n</sub>, slowed by Speed and exaggerated by Deflection ×.'],
-    ['Walk test', 'A walker crosses the bay, stops at mid-bay stepping in place until the response builds to its peak, walks on, then steps off and waits. The readout follows DG 11: the response at the walker builds up and decays as 1 − e<sup>−t/τ</sup>, with τ = 1/(2πβf<sub>n</sub>); its steady value at mid-bay is the solver\'s a<sub>p</sub>. A visual effect, not a time-history analysis.'],
+    ['Walk test', 'A walker crosses the bay, steps off and waits. The response builds up and decays as 1 − e<sup>−t/τ</sup>, with τ = 1/(2πβf<sub>n</sub>), scaled to peak at exactly the solver\'s a<sub>p</sub> just after the walker passes mid-bay (the floor lags the walker): DG 11\'s a<sub>p</sub> is the peak for someone walking across the floor (its R = 0.5 allows for a walker who keeps moving). Someone stepping in place in time with the floor could exceed it. A visual effect, not a time-history analysis.'],
     ['Stomp', 'Click the floor: a ripple, and the readout shows the point (x, z in ft), the mode shape φ there and a<sub>p</sub> × φ.'],
     ['Results ◂', 'On narrower windows the results sit in a drawer; this opens and closes it.'],
   ]],
@@ -1307,7 +1307,7 @@ export function createDesigner(root, ctx) {
     tb.innerHTML =
       `<div class="vp-group side-toggle"><button id="sideBtn" class="${root.querySelector('.designer').classList.contains('show-side') ? 'on' : ''}" title="Show or hide the results panel">Results ◂</button></div>` +
       grp('Overlay', [['concrete', 'None', 'No colour overlay: see-through concrete'], ['mode', 'Mode shape', 'DG 11 combined mode φ(x, z) from Δj and Δg'], ['accel', 'Peak accel.', 'a_p × φ: DG 11 peak acceleration distributed by the mode shape, with the 0.5 %g contour'], ['defl', 'Deflection', 'DG 11 static deflection Δj + Δg shaped by φ']], bay.floorMode, 'floor') +
-      grp('Motion', [['still', 'Still'], ['vibrate', 'Vibrate', 'Animate the floor at its frequency fn (slowed)'], ['walk', 'Walk test', 'A walker crosses the bay, stops at mid-bay stepping in place until the response builds to its peak, walks on, then steps off onto the adjacent floor and waits while the response decays. The Peak accel. colours follow them: DG 11 a_p × φ at the walker × φ, building up and decaying as 1 − e^(−t/τ), τ = 1/(2πβfn); the steady value at mid-bay is the solver\'s a_p.']], bay.motion, 'motion') +
+      grp('Motion', [['still', 'Still'], ['vibrate', 'Vibrate', 'Animate the floor at its frequency fn (slowed)'], ['walk', 'Walk test', 'A walker crosses the bay, steps off onto the adjacent floor and waits while the response decays. The Peak accel. colours follow them, building up and decaying as 1 − e^(−t/τ), τ = 1/(2πβfn), scaled to peak at the solver\'s a_p just after they pass mid-bay (DG 11\'s a_p is the peak for a walker crossing the floor).']], bay.motion, 'motion') +
       grp('View', [['iso', '3D'], ['top', 'Plan'], ['section', 'Section', 'Cut through the slab, deck and girders'], ['under', 'Below', 'Underside: deck ribs and studs'], ['close', 'Close-up', 'Corner close-up of the connection and studs']], bay.view, 'view') +
       `<div class="vp-group"><button id="glossBtn" title="What every control and readout in the 3D view means">What's this?</button></div>` +
       grp('Show', [['slab', 'Slab'], ['deck', 'Deck'], ['studs', 'Studs'], ['ghosts', 'Neighbours', 'Ghost the eight surrounding bays: DG 11 treats this as an interior bay of a continuous floor'], ['panels', 'Bj / Bg', 'DG 11 effective panel widths: the strips of floor (reaching into the neighbouring bays) whose weight moves with the beams (B_j) and with the girders (B_g)'], ['xray', 'X-ray', 'See-through slab and deck'], ['labels', 'Labels'], ['dims', 'Dims'], ['columns', 'Columns']], (v) => L[v], 'layer');
@@ -1506,9 +1506,7 @@ export function createDesigner(root, ctx) {
       html = `<div class="hud-row" style="margin-top:8px"><span>walker at</span><b>${fmt(walk.x, 1)}, ${fmt(walk.z, 1)} ft</b></div>
         <div class="hud-row"><span>response a<sub>p</sub>·φ</span><b style="color:${walk.accel <= lim ? '#A3B376' : '#E57373'}">${fmtFixed(walk.accel, 3)} %g</b></div>
         <div class="hud-row"><span>τ = 1/(2πβf<sub>n</sub>)</span><b>${fmtFixed(walk.tau, 2)} s</b></div>
-        ${walk.pausing ? '<div class="hud-row"><span>off the bay</span><b>decaying</b></div>' : ''}
-        ${walk.holding ? '<div class="hud-row"><span>at mid-bay</span><b>building to peak</b></div>' : ''}
-        <div class="tiny" style="color:#7d8b99;margin-top:4px">Illustration: DG 11's a<sub>p</sub> × the mode shape at the walker (reciprocity), building up and decaying as 1 − e<sup>−t/τ</sup> with the solver's β and f<sub>n</sub>.</div>`;
+        ${walk.pausing ? '<div class="hud-row"><span>off the bay</span><b>decaying</b></div>' : ''}        <div class="tiny" style="color:#7d8b99;margin-top:4px">Illustration: DG 11's a<sub>p</sub> × the mode shape at the walker (reciprocity), building up and decaying as 1 − e<sup>−t/τ</sup> with the solver's β and f<sub>n</sub>, peaking at a<sub>p</sub> just after the walker passes mid-bay (the floor lags the walker).</div>`;
     } else if (p) {
       html = `<div class="hud-row" style="margin-top:8px"><span>at x, z</span><b>${fmt(p.x, 1)}, ${fmt(p.z, 1)} ft</b></div>
         <div class="hud-row"><span>φ</span><b>${fmtFixed(p.phi, 3)}</b></div>

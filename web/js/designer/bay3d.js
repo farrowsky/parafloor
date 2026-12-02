@@ -1066,7 +1066,7 @@ export class Bay3D {
       this.landing.add(slab);
     }
     this.root.add(this.landing);
-    this.walkState = { s: 0, gait: 0, step: 0, resp: 0, prints: [], x: -5, z: m.Lj / 2, feet: null, dir: 1, pause: 0, hold: false, held: false, holdT: 0 };
+    this.walkState = { s: 0, gait: 0, step: 0, resp: 0, prints: [], x: -5, z: m.Lj / 2, feet: null, dir: 1, pause: 0 };
     if (this.floorMode === 'concrete') this.setFloorMode('accel');   // the walk is shown on the Peak accel. overlay
   }
   _stopWalk() {
@@ -1132,20 +1132,13 @@ export class Bay3D {
     const OFF = 5;                                       // the walk starts and ends this far off the bay, on the landings
     const beta = vib.beta || 0.02, fn = vib.fn || 4;
     const tau = 1 / (2 * PI * beta * fn);                // resonant build-up / free-decay time constant
-    let dx = 0, inPlace = 0;
-    const mid = m.Lg / 2;
+    let dx = 0;
     if (W.pause > 0) {
       W.pause -= dtP;                                     // standing off the bay while the floor's response decays
-      if (W.pause <= 0) { W.dir = -W.dir; W.held = false; }   // then turn round and walk back
-    } else if (W.hold) {
-      // stepping in place at mid-bay (DG 11's worst point) until the response has built up to its peak, a_p
-      inPlace = dtP * this.stepHz * STEP;
-      W.holdT += dtP;
-      if (W.resp >= 0.985 * this.phiAt(W.x, W.z) && W.holdT > 1.5) W.hold = false;
+      if (W.pause <= 0) W.dir = -W.dir;                   // then turn round and walk back
     } else {
       dx = dtP * this.stepHz * STEP;
       W.x += W.dir * dx;
-      if (!W.held && (W.dir > 0 ? W.x >= mid : W.x <= mid)) { W.x = mid; W.hold = W.held = true; W.holdT = 0; }
       if ((W.dir > 0 && W.x >= m.Lg + OFF) || (W.dir < 0 && W.x <= -OFF)) {
         W.x = W.dir > 0 ? m.Lg + OFF : -OFF;
         W.pause = Math.max(3, 5 * tau);                   // 5 time constants: the response falls below 1 %
@@ -1156,9 +1149,8 @@ export class Bay3D {
     this.walker.rotation.y = dir > 0 ? 0 : PI;
     // gait: one step = half a cycle. Hips swing as a pendulum, the knee flexes in the swing phase, arms counter-swing.
     // Standing still: the legs settle together.
-    const A = Math.asin(Math.min(0.9, (inPlace ? 0.35 : 1) * STEP / 2 / R.LEG));   // short steps when marking time
-    const stride = dx || inPlace;
-    if (stride > 0) { W.gait += stride / STEP * PI; W.amp = Math.min(1, (W.amp ?? 1) + dtP * 3); }
+    const A = Math.asin(Math.min(0.9, STEP / 2 / R.LEG));
+    if (dx > 0) { W.gait += dx / STEP * PI; W.amp = Math.min(1, (W.amp ?? 1) + dtP * 3); }
     else W.amp = Math.max(0, (W.amp ?? 1) - dtP * 3);
     const amp = W.amp;
     for (const L of R.legs) {
@@ -1185,10 +1177,10 @@ export class Bay3D {
     });
     // a footfall each time a foot lands: footprint and ripple where it lands
     const step = Math.floor(W.gait / PI);
-    if (step !== W.step && stride > 0) {
+    if (step !== W.step && dx > 0) {
       W.step = step;
       const side = step % 2 ? 1 : -1;
-      const fx = W.x + dir * (inPlace ? 0.25 : STEP / 2 * 0.9), fz = W.z + side * 0.3;
+      const fx = W.x + dir * STEP / 2 * 0.9, fz = W.z + side * 0.3;
       if (fx > 0 && fx < m.Lg) {
         this.stomp(fx, fz, 0.6);
         const fp = new THREE.Mesh(new THREE.CircleGeometry(0.32, 16), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.85, depthWrite: false }));
@@ -1202,18 +1194,35 @@ export class Bay3D {
     for (const p of W.prints) { p.age += dt; p.mesh.material.opacity = Math.max(0, 0.85 - p.age * 0.35); }
     while (W.prints.length && W.prints[0].age > 2.6) { const p = W.prints.shift(); this.root.remove(p.mesh); p.mesh.geometry.dispose(); p.mesh.material.dispose(); }
     // Response: a single resonant mode builds up and decays as 1 - e^(-t/tau), tau = 1 / (2 pi beta fn), with the
-    // solver's damping and frequency. Its steady value with the walker at a point is phi(walker) x a_p (DG 11's a_p
-    // already includes R = 0.5 for incomplete resonance, so it is reached exactly at mid-bay, not exceeded). Off the
-    // bay phi = 0 and the response decays freely on the same time constant.
+    // solver's damping and frequency, towards phi(walker). Off the bay phi = 0 and it decays freely on the same time
+    // constant. DG 11's a_p is the peak for a walker crossing the floor (its R = 0.5 allows for a walker who keeps
+    // moving), so the response is scaled to peak at exactly a_p as a walker at this pace crosses mid-bay.
     const target = this.phiAt(W.x, W.z);
     W.resp += (target - W.resp) * (1 - Math.exp(-dtP / tau));
     W.tau = tau;
-    this.liveAccel = (vib.ap || 0) * W.resp;
-    // the Peak accel. overlay follows the walker: a_p x phi(walker) x phi(x, z). With the walker at mid-bay and the
-    // response built up it is exactly the static DG 11 picture (the solver's a_p); it never exceeds it.
+    const level = W.resp / this._crossingPeak(tau, this.stepHz * STEP, OFF);
+    this.liveAccel = (vib.ap || 0) * level;
+    // the Peak accel. overlay follows the walker: a_p x response x phi(x, z); its peak is the static DG 11 picture
     this.floorU.uAp.value = this.liveAccel;
-    this.opts.onWalk?.({ x: W.x, z: W.z, resp: W.resp, accel: this.liveAccel, tau, pausing: W.pause > 0, holding: !!W.hold });
-    return W.resp;
+    this.opts.onWalk?.({ x: W.x, z: W.z, resp: level, accel: this.liveAccel, tau, pausing: W.pause > 0 });
+    return level;
+  }
+
+  // the highest response (as a fraction of phi = 1) the build-up model reaches during one crossing at this pace,
+  // from rest; cached per bay, damping, frequency and pace
+  _crossingPeak(tau, speed, OFF) {
+    const m = this.model, key = [m.Lg, m.Lj, this.U.uDj.value, this.U.uDg.value, tau, speed].join('|');
+    if (this._peakKey === key) return this._peak;
+    const h = 0.01, a = 1 - Math.exp(-h / tau);
+    let x = -OFF, r = 0, peak = 0;
+    while (x <= m.Lg + OFF) {
+      r += (this.phiAt(x, m.Lj / 2) - r) * a;
+      peak = Math.max(peak, r);
+      x += speed * h;
+    }
+    this._peakKey = key;
+    this._peak = Math.max(peak, 1e-3);
+    return this._peak;
   }
 
   _placeLabels() {
