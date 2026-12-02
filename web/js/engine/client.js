@@ -5,7 +5,9 @@ const waiting = new Map();
 
 function get() {
   if (worker) return worker;
-  worker = new Worker(new URL('./worker.js', import.meta.url), { type: 'module' });
+  // fetched fresh on every page load: a worker script loads after the page, so a hard refresh may not replace a
+  // cached copy, and a stale one must never outlive a release (the file is a few kB)
+  worker = new Worker(new URL(`./worker.js?v=${Date.now()}`, import.meta.url), { type: 'module' });
   worker.onmessage = (e) => {
     const m = e.data;
     if (m.type === 'status') { window.dispatchEvent(new CustomEvent('msve-engine', { detail: m })); return; }
