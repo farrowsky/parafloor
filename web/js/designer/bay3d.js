@@ -533,14 +533,19 @@ export class Bay3D {
     const top = (hr + m.tc + (m.add || 0)) * IN;
     this.slabTop = top;
     this.slab = new THREE.Group();
-    const section = new THREE.Shape();
-    // the top edge needs vertices along it to follow the floor's sag (displacement is per vertex)
-    const nTop = Math.max(16, Math.ceil(Lj * 2));
-    section.moveTo(0, top);
-    for (let k = 1; k <= nTop; k++) section.lineTo(Lj * k / nTop, top);
-    for (let j = prof.length - 1; j >= 0; j--) section.lineTo(prof[j][0] * IN, prof[j][1] * IN);
-    section.closePath();
-    const endGeo = new THREE.ShapeGeometry(section, 1);
+    // End faces of the slab: vertical strips from each deck-profile point up to the slab top, so the top edge has a
+    // vertex wherever the deck does and follows the floor's sag (displacement is per vertex). A ShapeGeometry dropped
+    // the collinear points along the top, which left that edge straight, column to column, while the slab moved.
+    const ev = [], ei = [];
+    prof.forEach(([zi, yi]) => ev.push(zi * IN, yi * IN, 0, zi * IN, top, 0));
+    for (let j = 0; j < prof.length - 1; j++) {
+      const a = 2 * j, b = a + 1, c = a + 2, d = a + 3;
+      ei.push(a, c, b, b, c, d);
+    }
+    const endGeo = new THREE.BufferGeometry();
+    endGeo.setAttribute('position', new THREE.Float32BufferAttribute(ev, 3));
+    endGeo.setIndex(ei);
+    endGeo.computeVertexNormals();
     endGeo.userData = {};
     for (const x of [0, Lg]) {
       const f = new THREE.Mesh(endGeo, this.mat.conc);
