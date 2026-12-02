@@ -613,6 +613,7 @@ export function createDesigner(root, ctx) {
     } catch (e) {
       failed = e;
       if (e.status === 503) toast('The solver is busy with other designs — retrying in a moment…', 'err');
+      else if (e.boot && /failed to start/.test(e.message)) toast(`The in-browser solver could not start (${e.message.replace(/^In-browser solver failed to start: /, '')}), even after starting it fresh three times. Close other ParaFloor tabs and reload; if it keeps happening, note your browser and version.`, 'err');
       else if (e.boot) toast(`Python could not be downloaded into this browser (${e.message}). Work networks sometimes block or slow cdn.jsdelivr.net: reload the page to try again, or try another network.`, 'err');
       else toast(`The solver could not run these inputs: ${e.message}`, 'err');
       if (e.status === 503) setTimeout(() => run(), 2500);
