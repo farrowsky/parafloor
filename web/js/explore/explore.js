@@ -42,7 +42,7 @@ const FIG_PRESETS = {
 };
 
 export function createExplorer(root, ctx) {
-  const F = { system: 'composite', conc: 'all', deck: 'all', pcc: 'all', metric: 'ipa', view: 'heat', x: 'area', y: 'ipa', c: 'area', guides: true, hscale: 'fit', ...store.get('explore', {}) };
+  const F = { system: 'composite', conc: 'all', deck: 'all', pcc: 'all', metric: 'ipa', view: 'heat', x: 'area', y: 'ipa', c: 'area', guides: true, typical: true, hscale: 'fit', ...store.get('explore', {}) };
   let ds = {}, sel = null, figs = null;
   let landscape = null;
 
@@ -88,13 +88,17 @@ export function createExplorer(root, ctx) {
         <div class="field"><div class="field-label"><span>Colour</span></div><select id="sc">${Object.entries(SCATTER_C).map(([k, t]) => `<option value="${k}"${F.c === k ? ' selected' : ''}>${t}</option>`).join('')}</select></div>` : `
         <div class="panel-title">${F.view === 'land' ? 'Height &amp; colour' : 'Colour by'}</div>
         <div class="metric-list" id="fMetric">${Object.entries(METRICS).filter(([k]) => F.view !== 'land' || !METRICS[k].cat).map(([k, m]) => `<button data-v="${k}" class="${F.metric === k ? 'on' : ''}"><b>${m.label}</b>${esc(m.desc)}</button>`).join('')}</div>
-        ${F.view === 'heat' ? `<label class="chk small" style="margin-top:12px"><input type="checkbox" id="fGuides" ${F.guides ? 'checked' : ''}> Typical bay-area guides (750 / 1,000 / 1,250 ft²)</label>` : ''}`}`;
+        ${F.view === 'heat' ? `<label class="chk small" style="margin-top:12px"><input type="checkbox" id="fTypical" ${F.typical ? 'checked' : ''}> Typical bays: both spans 25–35 ft, the range the paper cites (SEAC/RMSCA 2008)</label>
+        <label class="chk small" style="margin-top:6px"><input type="checkbox" id="fGuides" ${F.guides ? 'checked' : ''}> Bay-area guides (750 / 1,000 / 1,250 ft²)</label>
+        ${F.metric !== 'method' ? '<button type="button" class="btn btn-sm" id="fFig11" style="margin-top:10px">Show Figure 11: most efficient mitigation</button>' : ''}` : ''}`}`;
     const R = $('#xIn', root);
     const bind = (id, key, num) => $$(`#${id} button`, R).forEach(b => b.onclick = () => { F[key] = b.dataset.v === 'all' ? 'all' : (num ? +b.dataset.v : b.dataset.v); if (key === 'system' && F.system === 'noncomposite') F.pcc = 'all'; save(); renderAll(); });
     bind('fSys', 'system'); bind('fConc', 'conc', true); bind('fDeck', 'deck', true); bind('fPcc', 'pcc', true);
     $$('#fMetric button', R).forEach(b => b.onclick = () => { F.metric = b.dataset.v; save(); renderAll(); });
     for (const k of ['x', 'y', 'c']) { const s = $(`#s${k}`, R); if (s) s.onchange = () => { F[k] = s.value; save(); renderAll(); }; }
     const g = $('#fGuides', R); if (g) g.onchange = () => { F.guides = g.checked; save(); renderStage(); };
+    const ty = $('#fTypical', R); if (ty) ty.onchange = () => { F.typical = ty.checked; save(); renderStage(); };
+    const f11 = $('#fFig11', R); if (f11) f11.onclick = () => { F.metric = 'method'; save(); renderAll(); };
     $$('[data-fig]', R).forEach(b => b.onclick = () => openFig(+b.dataset.fig));
   }
   function save() { store.set('explore', { ...F }); }
@@ -243,6 +247,19 @@ export function createExplorer(root, ctx) {
         g.fillText(`${A} ft²`, X(gl) + cs, Y(A / gl) - 2);
       }
       g.setLineDash([]);
+    }
+    // typical bays: girder and infill spans both 25-35 ft, the range the paper cites for typical steel bays [31]
+    if (F.typical) {
+      const x0 = X(25), x1 = X(35) + cs, y0 = Y(35), y1 = Y(25) + cs;
+      g.setLineDash([]); g.lineWidth = 2.5;
+      g.strokeStyle = dark ? 'rgba(10,14,19,.85)' : 'rgba(255,255,255,.9)'; g.strokeRect(x0, y0, x1 - x0, y1 - y0);
+      g.lineWidth = 1.6; g.strokeStyle = dark ? '#ffffff' : '#14202b'; g.setLineDash([7, 4]); g.strokeRect(x0, y0, x1 - x0, y1 - y0);
+      g.setLineDash([]);
+      const lab = 'Typical bays · 25–35 ft spans';
+      g.font = '600 11.5px system-ui'; g.textAlign = 'left';
+      const tw = g.measureText(lab).width;
+      g.fillStyle = dark ? 'rgba(10,14,19,.85)' : 'rgba(255,255,255,.92)'; g.fillRect(x0, y0 - 19, tw + 12, 17);
+      g.fillStyle = dark ? '#ffffff' : '#14202b'; g.fillText(lab, x0 + 6, y0 - 6);
     }
     // axes
     g.fillStyle = dark ? '#b4c0cc' : '#3a4a5a'; g.font = '11px system-ui'; g.textAlign = 'center';

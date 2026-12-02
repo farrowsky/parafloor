@@ -10,30 +10,46 @@ const ROOT = '/msve';
 
 const status = (text, extra = {}) => postMessage({ type: 'status', text, ...extra });
 
-let ready = null;
+let ready = null, pyodide = null;
+// Each download is retried before giving up: work and campus networks often stall or drop the first fetch of a large
+// file (a proxy scanning it), and a cached file from before a release can fail its checksum. A retry bypasses the cache.
+const TRIES = 3;
+async function retry(what, fn) {
+  for (let i = 1; ; i++) {
+    try { return await fn(i); } catch (err) {
+      if (i >= TRIES) throw new Error(`${what}: ${err?.message || err}`);
+      status(`Retrying the download (${what}, attempt ${i + 1} of ${TRIES})…`);
+      await new Promise(r => setTimeout(r, 1200 * i));
+    }
+  }
+}
 function boot() {
   if (ready) return ready;
   ready = (async () => {
     const t0 = performance.now();
     status('Loading Python in your browser (first run only)…');
-    const { loadPyodide } = await import(`${CDN}pyodide.mjs`);
-    const py = await loadPyodide({ indexURL: CDN });
+    const py = pyodide || (pyodide = await retry('Python (Pyodide) from cdn.jsdelivr.net', async () => {
+      const { loadPyodide } = await import(`${CDN}pyodide.mjs`);
+      return loadPyodide({ indexURL: CDN });
+    }));
     status('Loading numpy, pandas and the paper\'s solver…');
     const base = new URL('../../py/', import.meta.url);
+    const cache = (i) => (i > 1 ? 'reload' : 'no-cache');     // revalidate, so a new release never meets old files
     const [man] = await Promise.all([
-      fetch(new URL('manifest.json', base)).then(r => { if (!r.ok) throw new Error(`py/manifest.json: ${r.status}`); return r.json(); }),
-      py.loadPackage(['numpy', 'pandas', 'pydantic'], { messageCallback: () => {} }),
+      retry('the solver file list', (i) => fetch(new URL('manifest.json', base), { cache: cache(i) })
+        .then(r => { if (!r.ok) throw new Error(`py/manifest.json: ${r.status}`); return r.json(); })),
+      retry('numpy, pandas and pydantic', () => py.loadPackage(['numpy', 'pandas', 'pydantic'], { messageCallback: () => {} })),
     ]);
-    await Promise.all(man.files.map(async (f) => {
-      const r = await fetch(new URL(f.path.split('/').map(encodeURIComponent).join('/'), base));
-      if (!r.ok) throw new Error(`py/${f.path}: ${r.status}`);
+    await Promise.all(man.files.map((f) => retry(`py/${f.path}`, async (i) => {
+      const r = await fetch(new URL(f.path.split('/').map(encodeURIComponent).join('/'), base), { cache: cache(i) });
+      if (!r.ok) throw new Error(`${r.status}`);
       const buf = new Uint8Array(await r.arrayBuffer());
       const hash = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', buf)), b => b.toString(16).padStart(2, '0')).join('');
-      if (hash !== f.sha256) throw new Error(`py/${f.path}: SHA-256 does not match the build manifest`);
+      if (hash !== f.sha256) throw new Error('SHA-256 does not match the build manifest');
       const dst = `${ROOT}/${f.path}`;
       py.FS.mkdirTree(dst.slice(0, dst.lastIndexOf('/')));
       py.FS.writeFile(dst, buf);
-    }));
+    })));
     py.runPython(`
 import sys
 sys.path.insert(0, ${JSON.stringify(ROOT)})
@@ -57,8 +73,14 @@ self.onmessage = async (e) => {
   const m = e.data || {};
   if (m.op === 'warm') { boot().catch(() => {}); return; }
   if (m.op !== 'design') return;
+  let design;
+  try { ({ design } = await boot()); } catch (err) {
+    // Python could not be downloaded even after retries: say so, rather than blaming the inputs
+    postMessage({ id: m.id, ok: false, status: 500, boot: true, detail: String(err?.message || err).trim().split('
+').slice(-1)[0] });
+    return;
+  }
   try {
-    const { design } = await boot();
     status('Running the paper\'s solver in your browser…');
     const r = design(JSON.stringify(m.body));
     const [code, payload] = r.toJs();

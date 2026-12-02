@@ -13,11 +13,11 @@ function get() {
     if (!p) return;
     waiting.delete(m.id);
     if (m.ok) p.resolve(JSON.parse(m.json));
-    else { const err = new Error(m.detail); err.status = m.status; p.reject(err); }
+    else { const err = new Error(m.detail); err.status = m.status; err.boot = !!m.boot; p.reject(err); }
   };
   worker.onerror = (e) => {
     const err = new Error(`In-browser solver failed to start: ${e.message || 'unknown error'}`);
-    err.status = 500;
+    err.status = 500; err.boot = true;
     for (const p of waiting.values()) p.reject(err);
     waiting.clear();
     worker = null;

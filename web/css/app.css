@@ -213,7 +213,9 @@ select:focus, .text-in:focus { border-color: var(--accent); }
 .d-center { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
 .viewport { position: relative; flex: 1 1 60%; min-height: 300px; background: radial-gradient(1200px 600px at 50% 30%, #18222e, #0a0e13); overflow: hidden; }
 :root[data-theme="light"] .viewport { background: radial-gradient(1200px 600px at 50% 30%, #ffffff, #dfe6ee); }
-.viewport canvas { display: block; width: 100%; height: 100%; outline: none; }
+/* the canvas fills the viewport but never sizes it (on phones, where the page scrolls, a canvas in the flow fed its own
+   height back into the layout and grew past the view) */
+.viewport canvas { position: absolute; inset: 0; display: block; width: 100%; height: 100%; outline: none; }
 .labels-layer { position: absolute; inset: 0; pointer-events: none; overflow: hidden; z-index: 1; }
 /* toolbars, cards and messages sit above the 3D labels */
 .vp-toolbar, .vp-hud, .vp-bottom, .vp-overlay, .vp-msg { z-index: 2; }
@@ -688,8 +690,19 @@ body.col-dragging, body.col-dragging * { cursor: col-resize !important; user-sel
   .tabs::-webkit-scrollbar { display: none; }
   .tabs a { white-space: nowrap; padding: 7px 7px; font-size: 12.5px; }
   .top-actions { flex: none; gap: 6px; }
-  /* 3D toolbar groups wrap instead of running off the view */
-  .vp-group { flex-wrap: wrap; max-width: 100%; }
+  /* the 3D view: a fixed height, and the toolbar and sliders on one row each that scroll sideways, so the bay keeps
+     most of the view */
+  .viewport { flex: none; height: min(72vh, 620px); min-height: 380px; }
+  .vp-toolbar, .vp-bottom { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; pointer-events: auto; left: 8px; right: 8px; max-width: none; }
+  .vp-toolbar { top: 8px; }
+  .vp-bottom { bottom: 8px; }
+  .vp-toolbar::-webkit-scrollbar, .vp-bottom::-webkit-scrollbar { display: none; }
+  .vp-group, .vp-slider { flex: none; }
+  .vp-group button { padding: 5px 8px; font-size: 12px; }
+  .vp-slider { padding: 5px 8px; gap: 6px; }
+  .vp-slider input { width: 72px; }
+  .lbl { font-size: 10px; padding: 2px 5px; }
+  .lbl small { display: none; }
 }
 
 @media print {

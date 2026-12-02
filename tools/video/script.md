@@ -28,15 +28,15 @@ Each scene: **what's on screen** (the actions, in order), then the narration the
 
 ## 4. See the floor move (≈ 30 s)
 
-**Screen:** Overlay → **Mode shape**; Motion → **Vibrate**; then **Walk test**. Click the floor once to stomp. Show → **Neighbours** on, then off.
+**Screen:** Overlay → **Mode shape**, then **Peak accel.**; Motion → **Vibrate**; then **Walk test**. Click the floor once to stomp. Show → **Neighbours** on, then off.
 
-> The 3D view is the actual bay. The mode-shape overlay shows how the floor moves, and Vibrate animates it, exaggerated so you can see it. Walk test sends a walker across the floor, and you can click anywhere to stomp. Turn on Neighbours to see the surrounding bays: this is an interior bay, and its girders carry half of the next bay as well.
+> The 3D view is the actual bay. The mode-shape overlay shows how the floor bends. The peak-acceleration overlay spreads the solver's result across it, turning red at the limit. Vibrate animates it, exaggerated so you can see it. Walk test sends a walker across the floor. They stop at mid-bay, stepping in place, until the response builds to its peak. You can also click anywhere to stomp. Turn on Neighbours to see the surrounding bays: this is an interior bay, and its girders carry half of the next bay as well.
 
 ## 5. Step through the fixes (≈ 30 s)
 
-**Screen:** in the design-state strip under the 3D view, click **Initial**, then **Upsize infills**, **Upsize girders**, **Add topping**, **Infills + girders**, and back to **Best**. The 3D members change size each time.
+**Screen:** in the design-state strip under the 3D view, click **Initial**, then **Upsize infills** and drag its step slider from the initial design to the last step; then **Upsize girders**, **Add topping**, **Infills + girders**, and back to **Best**. The 3D members change size each time.
 
-> Under the 3D view is every design the solver considered. Initial is the lightest design that passes strength. From there it tries heavier infills, heavier girders, extra concrete topping, or both kinds of steel. Here, upsizing girders alone runs out of shapes before it passes, and topping works but costs more carbon. Upsizing both wins.
+> Under the 3D view is every design the solver considered. Initial is the lightest design that passes strength. From there it tries heavier infills, heavier girders, extra concrete topping, or both kinds of steel. Drag the slider to scrub through any of them, one step at a time. Here, upsizing girders alone runs out of shapes before it passes, and topping works but costs more carbon. Upsizing both wins.
 
 ## 6. The trade-off (≈ 20 s)
 

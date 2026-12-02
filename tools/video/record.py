@@ -291,16 +291,21 @@ def scenes_actions(r: Rec):
         r.zoom([state('best')], smax=2.4, ms=800, spot=True)
         r.hover(state('best'), dur=0.5, hold=4.6, dx=-40)
 
-    def s4():                                    # the floor moving: mode shape, vibrate, then the walker up close
+    def s4():                                    # the floor moving: mode shape, peak acceleration, vibrate, then the walker up close
         r.unzoom(ms=700)
         r.click(btn('Mode shape', '#vpTools'))
-        time.sleep(1.4)
+        r.at(SAY_AT(4, 'The peak-acceleration') - 0.4)
+        r.click(btn('Peak accel.', '#vpTools'))
+        r.at(SAY_AT(4, 'Vibrate') - 0.4)
         r.click(btn('Vibrate', '#vpTools'))
         time.sleep(2.2)
+        r.at(SAY_AT(4, 'Walk test') - 0.3)
+        p.evaluate("() => { const s = document.querySelector('#slSl'); s.value = 0.5; s.dispatchEvent(new Event('input')); }")   # a quicker walk
         r.click(btn('Walk test', '#vpTools'))
         vp = r.box(p.locator('#vp'))
         r.zoom(rect=(vp['x'] + vp['width'] * 0.16, vp['y'] + vp['height'] * 0.2, vp['x'] + vp['width'] * 0.84, vp['y'] + vp['height'] * 0.82), smax=1.7, ms=900)
-        time.sleep(2.0)
+        p.wait_for_function("() => /building to peak/.test(document.querySelector('#hudLive')?.textContent || '')", timeout=15000)
+        r.at(SAY_AT(4, 'You can also click') - 0.4)
         vx, vy = r.center(p.locator('#vp canvas').first)
         r.click_at(vx + 30, vy + 50, dur=0.8)
         time.sleep(2.2)
@@ -311,11 +316,27 @@ def scenes_actions(r: Rec):
     def s5():                                    # step through the fixes: the strip, up close, with the bay above it
         r.click(btn('Still', '#vpTools'), dur=0.5)
         r.click(btn('None', '#vpTools'), dur=0.5)
+        r.click(btn('Neighbours', '#vpTools'), dur=0.4)       # off again: the strip is the subject now
         vp, st = r.box(p.locator('#vp')), r.box(p.locator('#vpStates'))
         r.zoom(rect=(st['x'] - 20, vp['y'] + vp['height'] * 0.45, st['x'] + st['width'] + 20, st['y'] + st['height'] + 34), smax=1.9)
-        for name in ['Initial', 'Upsize infills', 'Upsize girders', 'Add topping', 'Infills + girders', 'Best']:
+        r.click(btn('Initial', '#vpStates'), dur=0.45)
+        time.sleep(1.55)
+        r.click(btn('Upsize infills', '#vpStates'), dur=0.45)
+        r.at(SAY_AT(5, 'Drag the slider') - 1.0)
+        sl = r.box(p.locator('#stR'))                     # scrub: from the initial design to the last step
+        y = sl['y'] + sl['height'] / 2
+        n = int(p.locator('#stR').get_attribute('max'))
+        r.move(sl['x'] + 6, y, 0.5)
+        p.mouse.down()
+        for k in range(1, n):                             # one move per step, each waiting for that step to show
+            r.move(sl['x'] + 6 + (sl['width'] - 12) * k / (n - 1), y, 0.12)
+            p.wait_for_function("(v) => +document.querySelector('#stR').value >= v", arg=k + 1, timeout=3000)
+        p.mouse.up()
+        time.sleep(0.3)
+        for name, said in [('Upsize girders', 'upsizing girders alone'), ('Add topping', 'topping works'), ('Infills + girders', 'Upsizing both wins'), ('Best', None)]:
+            r.at(SAY_AT(5, said) - 0.5 if said else SAY_AT(5, 'Upsizing both wins') + 1.0)
             r.click(btn(name, '#vpStates'), dur=0.45)
-            time.sleep(1.55)
+        time.sleep(0.8)
 
     def s6():                                    # the trade-off card, whole; one point loads its design
         r.unzoom(ms=500)

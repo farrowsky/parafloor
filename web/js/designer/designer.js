@@ -35,7 +35,7 @@ const GLOSSARY = [
   ['Motion', [
     ['Still', 'No animation.'],
     ['Vibrate', 'The floor moving at its frequency f<sub>n</sub>, slowed by Speed and exaggerated by Deflection ×.'],
-    ['Walk test', 'A walker crosses the bay, steps off and waits. The readout follows DG 11: the response at the walker builds up and decays as 1 − e<sup>−t/τ</sup>, with τ = 1/(2πβf<sub>n</sub>); its steady value at mid-bay is the solver\'s a<sub>p</sub>. A visual effect, not a time-history analysis.'],
+    ['Walk test', 'A walker crosses the bay, stops at mid-bay stepping in place until the response builds to its peak, walks on, then steps off and waits. The readout follows DG 11: the response at the walker builds up and decays as 1 − e<sup>−t/τ</sup>, with τ = 1/(2πβf<sub>n</sub>); its steady value at mid-bay is the solver\'s a<sub>p</sub>. A visual effect, not a time-history analysis.'],
     ['Stomp', 'Click the floor: a ripple, and the readout shows the point (x, z in ft), the mode shape φ there and a<sub>p</sub> × φ.'],
     ['Results ◂', 'On narrower windows the results sit in a drawer; this opens and closes it.'],
   ]],
@@ -68,7 +68,7 @@ const GLOSSARY = [
   ]],
   ['Design states (under the 3D view)', [
     ['Initial → Best', 'Initial is sized for strength and deflection only. Each mitigation path starts from it and is tried on its own; Best is the lowest-carbon one that meets the limit. ⇄ or B swaps Initial and Best; ← and → step through the states.'],
-    ['Steps', 'Upsize infills, Upsize girders and Add topping go one step at a time. The slider (or [ and ]) previews the members and topping at each step; the solver keeps studs, camber and vibration values only for the last one.'],
+    ['Steps', 'Scrub any mitigation from the initial design to its result with the slider (or [ and ]). Upsize infills, Upsize girders and Add topping go one step at a time; Infills + girders is one jump; Best follows the path it came from. Each step shows its members and topping; the solver keeps studs, camber and vibration values only for the last one.'],
     ['Highlights', 'Members that differ from the reference design (Initial; in Custom design, your design) are highlighted and the unchanged ones dimmed; labels say what they replaced ("was", or "yours" in Custom design); added topping is tinted.'],
     ['Preview tag', 'Shown on the 3D view while you look at an intermediate step: members and topping only, with that step\'s a<sub>p</sub>, f<sub>n</sub> and carbon.'],
     ['What-if chip', 'Shown in the strip while damping or carbon factors set by you are in use; Reset returns to the paper\'s values.'],
@@ -613,6 +613,7 @@ export function createDesigner(root, ctx) {
     } catch (e) {
       failed = e;
       if (e.status === 503) toast('The solver is busy with other designs — retrying in a moment…', 'err');
+      else if (e.boot) toast(`Python could not be downloaded into this browser (${e.message}). Work networks sometimes block or slow cdn.jsdelivr.net: reload the page to try again, or try another network.`, 'err');
       else toast(`The solver could not run these inputs: ${e.message}`, 'err');
       if (e.status === 503) setTimeout(() => run(), 2500);
     } finally {
@@ -770,9 +771,21 @@ export function createDesigner(root, ctx) {
   // ------------------------------------------------------------------ 3D model: what changed, and path-step previews
   // stepView = { key, i }: step i (1-based) of a mitigation path, shown before its last step. The solver keeps only the
   // members, topping, a_p, f_n and EC of an intermediate step, so the preview draws members and topping only.
-  let stepView = null, floorBeforePreview = null;
+  let stepView = null, floorBeforePreview = null, scrubbing = false;
+  window.addEventListener('pointerup', () => { if (scrubbing) { scrubbing = false; renderStates(); } });
   const PATHS = ['infill', 'girder', 'conc'];
-  const pathOf = (k) => (PATHS.includes(k) ? result?.states?.[k]?._path || [] : []);
+  // The designs behind a state, from the initial design (step 1) to the state itself: a single-member path's own steps;
+  // the combined infill + girder search is one jump; Best follows the path it came from.
+  const sameDesign = (a, b) => !!(a && b) && a['Infill Sizes'] === b['Infill Sizes'] && a['Girder Sizes'] === b['Girder Sizes']
+    && (a['Additional Topping'] || 0) === (b['Additional Topping'] || 0);
+  function pathOf(k) {
+    const st = result?.states, init = st?.initial;
+    if (!st?.[k]?._applies || !init?._applies || k === 'initial' || k === 'check' || sameDesign(init, st[k])) return [];
+    const src = PATHS.includes(k) ? k : k === 'best' ? PATHS.find(p => st[p]?._path?.length && sameDesign(st[p], st.best)) : null;
+    const rows = src ? st[src]._path : [st[k]];
+    return rows?.length ? [init, ...rows] : [];
+  }
+  const stepName = (i, n) => (i === 1 ? 'initial design' : `step ${i - 1} of ${n - 1}`);
   function changedFrom(res, k, m) {
     const ref = S.mode === 'check' ? 'check' : 'initial';
     if (k === ref || !res.captured?.[ref]) return null;
@@ -806,7 +819,7 @@ export function createDesigner(root, ctx) {
     shownBay = { g: result.request.girder_span, i: result.request.infill_span };
     const tag = $('#vpPrev', root);
     tag.hidden = !step;
-    if (step) tag.innerHTML = `<b>Preview · ${esc(STATE_SHORT[k])}, step ${step} of ${n}</b><span>Members and topping only. a<sub>p</sub>, f<sub>n</sub> and carbon are this step's own; the solver keeps studs, camber and its full DG 11 calculation only for the path's last step.</span>`;
+    if (step) tag.innerHTML = `<b>Preview · ${esc(STATE_SHORT[k])}, ${stepName(step, n)}</b><span>Members and topping only. a<sub>p</sub>, f<sub>n</sub> and carbon are this step's own; the solver keeps studs, camber and its full DG 11 calculation only for the path's last step.</span>`;
   }
   function setStep(i) {
     const k = sel(), n = pathOf(k).length;
@@ -1197,7 +1210,7 @@ export function createDesigner(root, ctx) {
         const [k, step] = String(pick).split('#');
         if (!result?.captured?.[k]) return;
         if (k !== S.view) { stepView = null; S.view = k; writeHash(); renderAll(); }
-        if (step) setStep(+step);
+        if (step) setStep(+step + 1);      // the chart counts path steps; the scrubber starts at the initial design
         const big = document.getElementById('toDlg');
         if (big?.open) drawTradeoff($('#toBigChart', big), result, k, BIG);
       },
@@ -1293,7 +1306,7 @@ export function createDesigner(root, ctx) {
     tb.innerHTML =
       `<div class="vp-group side-toggle"><button id="sideBtn" class="${root.querySelector('.designer').classList.contains('show-side') ? 'on' : ''}" title="Show or hide the results panel">Results ◂</button></div>` +
       grp('Overlay', [['concrete', 'None', 'No colour overlay: see-through concrete'], ['mode', 'Mode shape', 'DG 11 combined mode φ(x, z) from Δj and Δg'], ['accel', 'Peak accel.', 'a_p × φ: DG 11 peak acceleration distributed by the mode shape, with the 0.5 %g contour'], ['defl', 'Deflection', 'DG 11 static deflection Δj + Δg shaped by φ']], bay.floorMode, 'floor') +
-      grp('Motion', [['still', 'Still'], ['vibrate', 'Vibrate', 'Animate the floor at its frequency fn (slowed)'], ['walk', 'Walk test', 'A walker crosses the bay, steps off onto the adjacent floor and waits while the response decays. The Peak accel. colours follow them: DG 11 a_p × φ at the walker × φ, building up and decaying as 1 − e^(−t/τ), τ = 1/(2πβfn); the steady value at mid-bay is the solver\'s a_p.']], bay.motion, 'motion') +
+      grp('Motion', [['still', 'Still'], ['vibrate', 'Vibrate', 'Animate the floor at its frequency fn (slowed)'], ['walk', 'Walk test', 'A walker crosses the bay, stops at mid-bay stepping in place until the response builds to its peak, walks on, then steps off onto the adjacent floor and waits while the response decays. The Peak accel. colours follow them: DG 11 a_p × φ at the walker × φ, building up and decaying as 1 − e^(−t/τ), τ = 1/(2πβfn); the steady value at mid-bay is the solver\'s a_p.']], bay.motion, 'motion') +
       grp('View', [['iso', '3D'], ['top', 'Plan'], ['section', 'Section', 'Cut through the slab, deck and girders'], ['under', 'Below', 'Underside: deck ribs and studs'], ['close', 'Close-up', 'Corner close-up of the connection and studs']], bay.view, 'view') +
       `<div class="vp-group"><button id="glossBtn" title="What every control and readout in the 3D view means">What's this?</button></div>` +
       grp('Show', [['slab', 'Slab'], ['deck', 'Deck'], ['studs', 'Studs'], ['ghosts', 'Neighbours', 'Ghost the eight surrounding bays: DG 11 treats this as an interior bay of a continuous floor'], ['panels', 'Bj / Bg', 'DG 11 effective panel widths: the strips of floor (reaching into the neighbouring bays) whose weight moves with the beams (B_j) and with the girders (B_g)'], ['xray', 'X-ray', 'See-through slab and deck'], ['labels', 'Labels'], ['dims', 'Dims'], ['columns', 'Columns']], (v) => L[v], 'layer');
@@ -1385,23 +1398,38 @@ export function createDesigner(root, ctx) {
     if (n > 1 && stepI < n) {
       const row = path[stepI - 1], e = ecFromSolver(row['Embodied Carbon Scaled']), r0 = stateSummary(res, ref);
       const mem = (lab, x0, x1) => x0 === x1 ? `<span class="muted">${lab} same</span>` : `${lab} <b class="mono">${esc(x0)} → ${esc(x1)}</b>`;
-      delta = `<b>Step ${stepI} of ${n}:</b> ${mem('infill', r0.infill, row['Infill Sizes'])} · ${mem('girder', r0.girder, row['Girder Sizes'])}${row['Additional Topping'] ? ` · <b>+${len.in(row['Additional Topping'])} topping</b>` : ''}
+      delta = `<b>${stepName(stepI, n).replace(/^./, c => c.toUpperCase())}:</b> ${mem('infill', r0.infill, row['Infill Sizes'])} · ${mem('girder', r0.girder, row['Girder Sizes'])}${row['Additional Topping'] ? ` · <b>+${len.in(row['Additional Topping'])} topping</b>` : ''}
         · a<sub>p</sub> <b style="color:${row['Peak Acceleration'] <= limit ? 'var(--pass)' : 'var(--fail)'}">${fmtFixed(row['Peak Acceleration'], 3)} %g</b> · f<sub>n</sub> ${fmtFixed(row['Fundamental Frequency'], 2)} Hz · ${fmtFixed(e.v, 2)} ${e.u}`;
     }
-    const steps = n > 1 ? `<div class="vs-steps" title="Step through the path: the members and topping at each step (keys [ and ])">
-        <span class="muted">Steps</span><button type="button" id="stPrev" aria-label="Previous step">◂</button>
+    const steps = n > 1 ? `<div class="vs-steps" title="Scrub from the initial design to ${esc(STATE_SHORT[key])}: the members and topping at each step (keys [ and ])">
+        <span class="muted">${n > 2 ? `Scrub ${n - 1} steps` : 'One jump'}</span><button type="button" id="stPrev" aria-label="Previous step">◂</button>
         <input type="range" id="stR" min="1" max="${n}" value="${stepI}" aria-label="Step along ${esc(STATE_SHORT[key])}">
-        <button type="button" id="stNext" aria-label="Next step">▸</button><span class="vs-stl">${stepI} / ${n}${stepI === n ? ' · final' : ''}</span></div>` : '';
-    el.innerHTML = `<div class="vs-row">
+        <button type="button" id="stNext" aria-label="Next step">▸</button><span class="vs-stl">${stepI === 1 ? 'initial' : `${stepI - 1} / ${n - 1}`}${stepI === n ? ' · final' : ''}</span></div>` : '';
+    const html = `<div class="vs-row">
         <button class="vs-swap" id="vsSwap" title="Swap between ${NAME[a]} and Best (key B)" aria-label="Swap between ${NAME[a]} and Best">⇄</button>
         <div class="vs-seg" role="group" aria-label="Design state">${chip(a)}<span class="vs-sep" title="Each mitigation path starts from the initial design">${paths.map(chip).join('')}</span>${chip(b)}</div>
         ${Object.keys(res.variant?.whatif || {}).length ? `<span class="vs-wi" title="${esc(noteOf(res))}">What-if active: results differ from the paper <button type="button" id="wiChipReset">Reset</button></span>` : ''}
       </div>
       ${steps}
       <div class="vs-delta">${delta}</div>`;
+    // while the slider is being dragged, keep it (rebuilding it would drop the drag after one step): update the rest
+    const live = $('#stR', el);
+    if (scrubbing && live && steps && +live.max === n) {
+      const tmp = document.createElement('div');
+      tmp.innerHTML = html;
+      $('.vs-stl', el).innerHTML = $('.vs-stl', tmp).innerHTML;
+      $('.vs-delta', el).innerHTML = $('.vs-delta', tmp).innerHTML;
+      $('#stPrev', el).onclick = () => setStep(stepI - 1);
+      $('#stNext', el).onclick = () => setStep(stepI + 1);
+      return;
+    }
+    el.innerHTML = html;
     $$('[data-vs]', el).forEach(btn => btn.onclick = () => showState(btn.dataset.vs));
     if (steps) {
-      $('#stR', el).oninput = (e) => setStep(+e.target.value);
+      const sr = $('#stR', el);
+      sr.onpointerdown = () => { scrubbing = true; };
+      sr.onchange = () => { scrubbing = false; renderStates(); };
+      sr.oninput = (e) => setStep(+e.target.value);
       $('#stPrev', el).onclick = () => setStep(stepI - 1);
       $('#stNext', el).onclick = () => setStep(stepI + 1);
     }
@@ -1434,7 +1462,7 @@ export function createDesigner(root, ctx) {
     if (!result?.ok || !k) { hud.innerHTML = ''; return; }
     if (stepView && stepView.key === k) {
       const row = pathOf(k)[stepView.i - 1], lim = result.captured[k].values.tolerance_limit ?? 0.5, e = ecFromSolver(row['Embodied Carbon Scaled']);
-      hud.innerHTML = `<div class="hud-card"><div class="hud-title">Step ${stepView.i} of ${pathOf(k).length} · DG 11</div>
+      hud.innerHTML = `<div class="hud-card"><div class="hud-title">${stepName(stepView.i, pathOf(k).length).replace(/^./, c => c.toUpperCase())} · DG 11</div>
         <div class="hud-big" style="color:${row['Peak Acceleration'] <= lim ? '#A3B376' : '#E57373'}">${fmtFixed(row['Peak Acceleration'], 3)} %g</div>
         <div class="hud-row"><span>limit</span><b>${lim} %g</b></div>
         <div class="hud-row"><span>f<sub>n</sub></span><b>${fmtFixed(row['Fundamental Frequency'], 2)} Hz</b></div>
@@ -1478,6 +1506,7 @@ export function createDesigner(root, ctx) {
         <div class="hud-row"><span>response a<sub>p</sub>·φ</span><b style="color:${walk.accel <= lim ? '#A3B376' : '#E57373'}">${fmtFixed(walk.accel, 3)} %g</b></div>
         <div class="hud-row"><span>τ = 1/(2πβf<sub>n</sub>)</span><b>${fmtFixed(walk.tau, 2)} s</b></div>
         ${walk.pausing ? '<div class="hud-row"><span>off the bay</span><b>decaying</b></div>' : ''}
+        ${walk.holding ? '<div class="hud-row"><span>at mid-bay</span><b>building to peak</b></div>' : ''}
         <div class="tiny" style="color:#7d8b99;margin-top:4px">Illustration: DG 11's a<sub>p</sub> × the mode shape at the walker (reciprocity), building up and decaying as 1 − e<sup>−t/τ</sup> with the solver's β and f<sub>n</sub>.</div>`;
     } else if (p) {
       html = `<div class="hud-row" style="margin-top:8px"><span>at x, z</span><b>${fmt(p.x, 1)}, ${fmt(p.z, 1)} ft</b></div>

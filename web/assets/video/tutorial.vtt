@@ -16,22 +16,22 @@ right in your browser,
 so every number you see comes from the same code
 that produced the published results.
 
-00:00:19.737 --> 00:00:24.214
+00:00:19.736 --> 00:00:24.213
 Start by picking a bay.
 This is a 30 × 30 ft composite bay.
 
-00:00:24.868 --> 00:00:29.153
+00:00:24.867 --> 00:00:29.152
 The solver sizes the infill beams
 and girders for strength and deflection,
 
-00:00:29.153 --> 00:00:33.322
+00:00:29.152 --> 00:00:33.321
 then checks walking vibration
 against Design Guide 11's limit of 0.5 %g.
 
-00:00:33.997 --> 00:00:36.029
+00:00:33.996 --> 00:00:36.028
 As built, this floor is too lively,
 
-00:00:36.029 --> 00:00:40.556
+00:00:36.028 --> 00:00:40.555
 so the solver tries each fix and keeps
 the one with the least embodied carbon.
 
@@ -49,149 +49,163 @@ a W21×44 infill and a W24×55 girder.
 Its carbon per square foot
 is shown right next to it.
 
-00:00:59.666 --> 00:01:01.870
+00:00:59.952 --> 00:01:02.156
 The 3D view is the actual bay.
 
-00:01:02.463 --> 00:01:05.161
+00:01:02.762 --> 00:01:05.288
 The mode-shape overlay
-shows how the floor moves,
+shows how the floor bends.
 
-00:01:05.161 --> 00:01:08.189
-and Vibrate animates it,
+00:01:05.922 --> 00:01:10.746
+The peak-acceleration overlay spreads the solver's
+result across it, turning red at the limit.
+
+00:01:11.338 --> 00:01:14.045
+Vibrate animates it,
 exaggerated so you can see it.
 
-00:01:08.793 --> 00:01:12.430
-Walk test sends a walker across the floor,
-and you can click anywhere to stomp.
+00:01:14.714 --> 00:01:16.705
+Walk test sends a walker across the floor.
 
-00:01:12.975 --> 00:01:15.230
+00:01:17.268 --> 00:01:21.298
+They stop at mid-bay, stepping in place,
+until the response builds to its peak.
+
+00:01:21.851 --> 00:01:23.655
+You can also click anywhere to stomp.
+
+00:01:24.205 --> 00:01:26.462
 Turn on Neighbours
 to see the surrounding bays:
 
-00:01:15.801 --> 00:01:19.701
+00:01:27.042 --> 00:01:30.933
 this is an interior bay, and its girders
 carry half of the next bay as well.
 
-00:01:21.916 --> 00:01:25.389
+00:01:31.734 --> 00:01:35.207
 Under the 3D view is every design
 the solver considered.
 
-00:01:25.986 --> 00:01:28.680
+00:01:35.804 --> 00:01:38.498
 Initial is the lightest design
 that passes strength.
 
-00:01:29.328 --> 00:01:32.012
+00:01:39.146 --> 00:01:41.830
 From there it tries heavier infills,
 heavier girders,
 
-00:01:32.012 --> 00:01:34.392
+00:01:41.830 --> 00:01:44.210
 extra concrete topping,
 or both kinds of steel.
 
-00:01:35.056 --> 00:01:38.600
+00:01:44.793 --> 00:01:48.051
+Drag the slider to scrub through any
+of them, one step at a time.
+
+00:01:48.688 --> 00:01:52.221
 Here, upsizing girders alone
 runs out of shapes before it passes,
 
-00:01:38.600 --> 00:01:42.679
+00:01:52.221 --> 00:01:56.297
 and topping works but costs more carbon.
 Upsizing both wins.
 
-00:01:45.549 --> 00:01:48.163
+00:01:59.529 --> 00:02:02.143
 The trade-off chart puts
 all of those on one plot:
 
-00:01:48.725 --> 00:01:51.570
+00:02:02.705 --> 00:02:05.550
 peak acceleration across, embodied carbon up.
 
-00:01:52.475 --> 00:01:53.928
+00:02:06.455 --> 00:02:07.908
 The dashed line is the limit.
 
-00:01:54.460 --> 00:01:58.004
+00:02:08.440 --> 00:02:11.984
 Click any point to load
 that design into the 3D view.
 
-00:02:00.612 --> 00:02:02.412
+00:02:14.199 --> 00:02:15.999
 Nothing here is a black box.
 
-00:02:03.051 --> 00:02:07.605
+00:02:16.638 --> 00:02:21.192
 The Calcs tab shows every line the solver ran,
 written out like a hand calculation:
 
-00:02:08.240 --> 00:02:10.859
+00:02:21.827 --> 00:02:24.446
 the symbols, the numbers
 that went in, and the result.
 
-00:02:11.506 --> 00:02:15.285
+00:02:25.093 --> 00:02:28.872
 A check mark means the tool re-ran
 that exact line and got the same value.
 
-00:02:15.859 --> 00:02:19.556
+00:02:29.446 --> 00:02:33.143
 The validation box confirms that the outputs
 match the published dataset.
 
-00:02:24.057 --> 00:02:27.049
+00:02:37.643 --> 00:02:40.635
 Calc report puts it all in
 one printable document:
 
-00:02:27.640 --> 00:02:31.313
+00:02:41.226 --> 00:02:44.899
 the framing plan, shear and moment diagrams,
 the composite sections,
 
-00:02:31.313 --> 00:02:35.904
+00:02:44.899 --> 00:02:49.490
 the utilisation of every check, and
 the vibration check on its Design Guide 11 curve,
 
-00:02:35.904 --> 00:02:37.795
+00:02:49.490 --> 00:02:51.381
 with every calculation behind them.
 
-00:02:38.516 --> 00:02:40.842
+00:02:52.102 --> 00:02:54.428
 It's stamped not for design on every page.
 
-00:02:41.399 --> 00:02:42.987
+00:02:54.985 --> 00:02:56.573
 To keep a copy, click Print,
 
-00:02:42.987 --> 00:02:46.730
+00:02:56.573 --> 00:03:00.316
 then choose Save as PDF as the printer,
 or open it in its own tab.
 
-00:02:47.551 --> 00:02:50.717
+00:03:01.136 --> 00:03:04.302
 Switch to Custom design
 to choose the members yourself:
 
-00:02:51.260 --> 00:02:53.957
+00:03:04.845 --> 00:03:07.542
 the spans, the slab, the camber and the studs.
 
-00:02:54.667 --> 00:02:58.706
+00:03:08.252 --> 00:03:12.291
 Here a W18×35 infill passes
 every strength and deflection check,
 
-00:02:58.706 --> 00:03:01.988
+00:03:12.291 --> 00:03:15.573
 but the floor is too lively
 for the vibration limit.
 
-00:03:06.647 --> 00:03:09.572
+00:03:20.258 --> 00:03:23.183
 What-if lets you change
 assumptions the paper held fixed,
 
-00:03:09.572 --> 00:03:11.368
+00:03:23.183 --> 00:03:24.979
 like damping or the carbon factors.
 
-00:03:12.127 --> 00:03:15.284
+00:03:25.738 --> 00:03:28.895
 Those results are labelled,
 because they're no longer the paper's.
 
-00:03:17.385 --> 00:03:22.809
+00:03:30.996 --> 00:03:36.420
 The Design Space tab maps every published design,
 over 40,000 bays across both systems,
 
-00:03:22.809 --> 00:03:27.858
+00:03:36.420 --> 00:03:41.469
 so you can see how span, slab and system choices
 play out across the whole study.
 
-00:03:28.758 --> 00:03:31.819
+00:03:42.369 --> 00:03:45.430
 ParaFloor is a research showcase,
 not a design tool.
 
-00:03:32.605 --> 00:03:36.558
+00:03:46.216 --> 00:03:50.169
 Explore the study, check the calculations,
 and read the paper for the full method.

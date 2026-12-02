@@ -53,6 +53,12 @@ float bayPhi(vec2 p) {
   float sz = sin(3.14159265 * p.y / uLj);
   return (uDg * sx + uDj * sz) / max(uDg + uDj, 1e-6);
 }
+// a point in a neighbouring bay, mirrored into this one: the DG 11 panels reach across the girders, and move with it
+vec2 foldBay(vec2 p) {
+  p.x = p.x < 0.0 ? -p.x : (p.x > uLg ? 2.0 * uLg - p.x : p.x);
+  p.y = p.y < 0.0 ? -p.y : (p.y > uLj ? 2.0 * uLj - p.y : p.y);
+  return p;
+}
 float ripples(vec2 p) {
   float s = 0.0;
   for (int i = 0; i < 8; i++) {
@@ -69,7 +75,7 @@ float ripples(vec2 p) {
 
 const WALK_BOX = new THREE.Box3();
 
-function patchDisplacement(mat, U, { ripple = false } = {}) {
+function patchDisplacement(mat, U, { ripple = false, fold = false } = {}) {
   mat.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, U);
     shader.vertexShader = DISP_GLSL + shader.vertexShader.replace('#include <begin_vertex>', `
@@ -81,10 +87,10 @@ function patchDisplacement(mat, U, { ripple = false } = {}) {
         #endif
         wp = modelMatrix * wp;
         vec2 bp = wp.xz - uOrigin;
-        transformed.y -= uAmp * uPhase * bayPhi(bp) ${ripple ? '+ 0.0' : ''};
+        transformed.y -= uAmp * uPhase * bayPhi(${fold ? 'foldBay(bp)' : 'bp'}) ${ripple ? '+ 0.0' : ''};
       }`);
   };
-  mat.customProgramCacheKey = () => 'bayDisp' + (ripple ? 'R' : '');
+  mat.customProgramCacheKey = () => 'bayDisp' + (ripple ? 'R' : '') + (fold ? 'F' : '');
   mat.userData.disp = true;          // meshes using it get the displaced shadow material too (setModel)
   return mat;
 }
@@ -369,6 +375,8 @@ export class Bay3D {
     this.renderer.setSize(w, h, false);
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
+    // reframe when the view's shape changes a lot (a phone turned, a panel opened), so the bay stays in view
+    if (this.model && this._fitAspect && Math.abs(this.camera.aspect / this._fitAspect - 1) > 0.2 && !['section', 'close'].includes(this.view)) this.setView(this.view, false);
   }
 
   // -------------------------------------------------------------------------
@@ -611,12 +619,14 @@ export class Bay3D {
     this._label(new THREE.Vector3(Lg * 0.62, top + 0.2, 0), `<span style="color:#FCAE2E">●</span> Girder ${m.girder.name}${was('girder')}${studTxt(m.girder, true)}${camTxt(m.girder)}`, 'girder');
     this._label(new THREE.Vector3(mid, top + 0.2, Lj * 0.5), `<span style="color:#85C1E9">●</span> Infill ${m.infill.name}${was('infill')}${studTxt(m.infill)}${camTxt(m.infill)}`, 'infill');
     this._label(new THREE.Vector3(Lg * 0.18, top + 0.2, Lj * 0.85), `${m.deckLabel || hr + '" deck'} <small>· ${fmt2(hr + m.tc + (m.add || 0))}" slab total${m.changed?.add && m.add > 0 ? ` <span class="chg">(+${fmt2(m.add)}" added topping)</span>` : ''}</small>`, 'deck');
-    // what changed: changed members glow amber, and while anything changed the unchanged members are dimmed
+    // what changed: changed members glow in their own colour (infills blue, girders orange), and while anything
+    // changed the unchanged members are dimmed
     const anyChange = !!(m.changed && (m.changed.infill || m.changed.girder || m.changed.add));
+    const GLOW = { infill: 0x3d7fd6, girder: 0xd98f2b };
     for (const k of ['infill', 'girder']) {
       const on = !!m.changed?.[k], mat = this.mat[k];
-      mat.emissive.setHex(on ? 0xffb020 : 0x000000);
-      mat.emissiveIntensity = on ? 0.55 : 1;
+      mat.emissive.setHex(on ? GLOW[k] : 0x000000);
+      mat.emissiveIntensity = on ? 0.45 : 1;
       mat.transparent = anyChange && !on;
       mat.opacity = anyChange && !on ? 0.35 : 1;
       mat.depthWrite = !(anyChange && !on);
@@ -713,12 +723,16 @@ export class Bay3D {
   _ghosts(m, top, gd, id, colTop, colBot) {
     const Lg = m.Lg, Lj = m.Lj, N = m.N, s = m.s;
     const clip = [this.clipPlane];
-    const steel = new THREE.MeshBasicMaterial({ color: 0x9fb2c6, transparent: true, opacity: 0.16, depthWrite: false, clippingPlanes: clip });
-    const slab = new THREE.MeshBasicMaterial({ color: 0x9fb2c6, transparent: true, opacity: 0.05, depthWrite: false, side: THREE.DoubleSide, clippingPlanes: clip });
-    const edge = new THREE.LineBasicMaterial({ color: 0x9fb2c6, transparent: true, opacity: 0.35, clippingPlanes: clip });
+    // the neighbouring bays move with this one (mirrored across the shared girders and infills), so no flat slab is
+    // left hanging at the edge of the vibrating bay; geometry is baked in place with vertices every foot to follow it
+    const U = this.U, fold = (mat) => patchDisplacement(mat, U, { fold: true });
+    const steel = fold(new THREE.MeshBasicMaterial({ color: 0x9fb2c6, transparent: true, opacity: 0.16, depthWrite: false, clippingPlanes: clip }));
+    const slab = fold(new THREE.MeshBasicMaterial({ color: 0x9fb2c6, transparent: true, opacity: 0.05, depthWrite: false, side: THREE.DoubleSide, clippingPlanes: clip }));
+    const edge = fold(new THREE.LineBasicMaterial({ color: 0x9fb2c6, transparent: true, opacity: 0.35, clippingPlanes: clip }));
+    const seg = (v) => Math.max(1, Math.ceil(v));
     const gD = gd.d * IN, gB = gd.bf * IN, iD = id.d * IN, iB = id.bf * IN;
     const box = (sx, sy, sz, x, y, z) => {
-      const b = new THREE.Mesh(new THREE.BoxGeometry(sx, sy, sz), steel);
+      const b = new THREE.Mesh(new THREE.BoxGeometry(sx, sy, sz, seg(sx), 1, seg(sz)), steel);
       b.position.set(x, y, z);
       this.ghosts.add(b);
     };
@@ -726,10 +740,10 @@ export class Bay3D {
     for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) {
       if (!i && !j) continue;
       const x0 = i * Lg, z0 = j * Lj;
-      const p = new THREE.Mesh(new THREE.PlaneGeometry(Lg, Lj), slab);
-      p.rotation.x = -PI / 2;
-      p.position.set(x0 + Lg / 2, top, z0 + Lj / 2);
-      this.ghosts.add(p);
+      const pg = new THREE.PlaneGeometry(Lg, Lj, seg(Lg), seg(Lj));
+      pg.rotateX(-PI / 2);
+      pg.translate(x0 + Lg / 2, top, z0 + Lj / 2);
+      this.ghosts.add(new THREE.Mesh(pg, slab));
       outline.push([x0, z0, x0 + Lg, z0], [x0 + Lg, z0, x0 + Lg, z0 + Lj], [x0 + Lg, z0 + Lj, x0, z0 + Lj], [x0, z0 + Lj, x0, z0]);
       // girders along x on this bay's lower edge (and the far edge of the top row); the bay's own are real
       for (const z of j === 1 ? [z0, z0 + Lj] : [z0]) if (!(i === 0 && (z === 0 || z === Lj))) box(Lg, gD, gB, x0 + Lg / 2, -gD / 2, z);
@@ -740,7 +754,14 @@ export class Bay3D {
       if ((a === 0 || a === 1) && (b === 0 || b === 1)) continue;        // the bay's own four columns are drawn for real
       box(14 * IN, colTop + colBot, 14.5 * IN, a * Lg, (colTop - colBot) / 2, b * Lj);
     }
-    const pts = outline.flatMap(([ax, az, bx, bz]) => [new THREE.Vector3(ax, top + 0.01, az), new THREE.Vector3(bx, top + 0.01, bz)]);
+    const pts = outline.flatMap(([ax, az, bx, bz]) => {
+      const k = seg(Math.hypot(bx - ax, bz - az)), out = [];
+      for (let t = 0; t < k; t++) {
+        const P = (u) => new THREE.Vector3(ax + (bx - ax) * u, top + 0.01, az + (bz - az) * u);
+        out.push(P(t / k), P((t + 1) / k));
+      }
+      return out;
+    });
     this.ghosts.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(pts), edge));
     this._label(new THREE.Vector3(-Lg * 0.5, top + 0.2, -Lj * 0.5), 'adjacent bay <small>· context, not designed</small>', 'dim', this.ghosts);
   }
@@ -748,13 +769,22 @@ export class Bay3D {
   _panels(m, top) {
     const vib = m.vib || {};
     const Lg = m.Lg, Lj = m.Lj;
+    // the panels move with the vibrating slab: displaced like it, with vertices along their length to follow its sag
+    const U = this.U;
     const rect = (w, l, color, cx, cz) => {
       const g = new THREE.Group();
-      const fill = new THREE.Mesh(new THREE.PlaneGeometry(w, l), new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.10, depthWrite: false, side: THREE.DoubleSide }));
-      fill.rotation.x = -PI / 2;
-      fill.position.set(cx, top + 0.03, cz);
-      const pts = [[-w / 2, -l / 2], [w / 2, -l / 2], [w / 2, l / 2], [-w / 2, l / 2], [-w / 2, -l / 2]].map(([a, b]) => new THREE.Vector3(cx + a, top + 0.05, cz + b));
-      const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineDashedMaterial({ color, dashSize: 1.2, gapSize: 0.8 }));
+      const fg = new THREE.PlaneGeometry(w, l, Math.max(1, Math.ceil(w)), Math.max(1, Math.ceil(l)));
+      fg.rotateX(-PI / 2);
+      fg.translate(cx, top + 0.03, cz);
+      const fill = new THREE.Mesh(fg, patchDisplacement(new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.10, depthWrite: false, side: THREE.DoubleSide }), U, { fold: true }));
+      const corners = [[-w / 2, -l / 2], [w / 2, -l / 2], [w / 2, l / 2], [-w / 2, l / 2], [-w / 2, -l / 2]];
+      const pts = [];
+      for (let c = 0; c < 4; c++) {
+        const [a0, b0] = corners[c], [a1, b1] = corners[c + 1], k = Math.max(1, Math.ceil(Math.hypot(a1 - a0, b1 - b0)));
+        for (let t = 0; t < k; t++) pts.push(new THREE.Vector3(cx + a0 + (a1 - a0) * t / k, top + 0.05, cz + b0 + (b1 - b0) * t / k));
+      }
+      pts.push(new THREE.Vector3(cx + corners[0][0], top + 0.05, cz + corners[0][1]));
+      const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), patchDisplacement(new THREE.LineDashedMaterial({ color, dashSize: 1.2, gapSize: 0.8 }), U, { fold: true }));
       line.computeLineDistances();
       g.add(fill, line);
       return g;
@@ -881,6 +911,7 @@ export class Bay3D {
     if (!this.model) return;
     if (name !== 'section' && this.cut > 0) { this.setSection(0); this.opts.onSection?.(0); }
     const { Lg, Lj } = this.model;
+    this._fitAspect = this.camera.aspect;
     const R = Math.max(Lg, Lj);
     const t = new THREE.Vector3(0, -0.6, 0);
     // distance that fits the bay (plus the toolbar/HUD overlays) in this viewport, any aspect ratio
@@ -1030,7 +1061,7 @@ export class Bay3D {
       this.landing.add(slab);
     }
     this.root.add(this.landing);
-    this.walkState = { s: 0, gait: 0, step: 0, resp: 0, prints: [], x: -5, z: m.Lj / 2, feet: null, dir: 1, pause: 0 };
+    this.walkState = { s: 0, gait: 0, step: 0, resp: 0, prints: [], x: -5, z: m.Lj / 2, feet: null, dir: 1, pause: 0, hold: false, held: false, holdT: 0 };
     if (this.floorMode === 'concrete') this.setFloorMode('accel');   // the walk is shown on the Peak accel. overlay
   }
   _stopWalk() {
@@ -1096,13 +1127,20 @@ export class Bay3D {
     const OFF = 5;                                       // the walk starts and ends this far off the bay, on the landings
     const beta = vib.beta || 0.02, fn = vib.fn || 4;
     const tau = 1 / (2 * PI * beta * fn);                // resonant build-up / free-decay time constant
-    let dx = 0;
+    let dx = 0, inPlace = 0;
+    const mid = m.Lg / 2;
     if (W.pause > 0) {
       W.pause -= dtP;                                     // standing off the bay while the floor's response decays
-      if (W.pause <= 0) W.dir = -W.dir;                   // then turn round and walk back
+      if (W.pause <= 0) { W.dir = -W.dir; W.held = false; }   // then turn round and walk back
+    } else if (W.hold) {
+      // stepping in place at mid-bay (DG 11's worst point) until the response has built up to its peak, a_p
+      inPlace = dtP * this.stepHz * STEP;
+      W.holdT += dtP;
+      if (W.resp >= 0.985 * this.phiAt(W.x, W.z) && W.holdT > 1.5) W.hold = false;
     } else {
       dx = dtP * this.stepHz * STEP;
       W.x += W.dir * dx;
+      if (!W.held && (W.dir > 0 ? W.x >= mid : W.x <= mid)) { W.x = mid; W.hold = W.held = true; W.holdT = 0; }
       if ((W.dir > 0 && W.x >= m.Lg + OFF) || (W.dir < 0 && W.x <= -OFF)) {
         W.x = W.dir > 0 ? m.Lg + OFF : -OFF;
         W.pause = Math.max(3, 5 * tau);                   // 5 time constants: the response falls below 1 %
@@ -1113,8 +1151,9 @@ export class Bay3D {
     this.walker.rotation.y = dir > 0 ? 0 : PI;
     // gait: one step = half a cycle. Hips swing as a pendulum, the knee flexes in the swing phase, arms counter-swing.
     // Standing still: the legs settle together.
-    const A = Math.asin(Math.min(0.9, STEP / 2 / R.LEG));
-    if (dx > 0) { W.gait += dx / STEP * PI; W.amp = Math.min(1, (W.amp ?? 1) + dtP * 3); }
+    const A = Math.asin(Math.min(0.9, (inPlace ? 0.35 : 1) * STEP / 2 / R.LEG));   // short steps when marking time
+    const stride = dx || inPlace;
+    if (stride > 0) { W.gait += stride / STEP * PI; W.amp = Math.min(1, (W.amp ?? 1) + dtP * 3); }
     else W.amp = Math.max(0, (W.amp ?? 1) - dtP * 3);
     const amp = W.amp;
     for (const L of R.legs) {
@@ -1141,10 +1180,10 @@ export class Bay3D {
     });
     // a footfall each time a foot lands: footprint and ripple where it lands
     const step = Math.floor(W.gait / PI);
-    if (step !== W.step && dx > 0) {
+    if (step !== W.step && stride > 0) {
       W.step = step;
       const side = step % 2 ? 1 : -1;
-      const fx = W.x + dir * STEP / 2 * 0.9, fz = W.z + side * 0.3;
+      const fx = W.x + dir * (inPlace ? 0.25 : STEP / 2 * 0.9), fz = W.z + side * 0.3;
       if (fx > 0 && fx < m.Lg) {
         this.stomp(fx, fz, 0.6);
         const fp = new THREE.Mesh(new THREE.CircleGeometry(0.32, 16), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.85, depthWrite: false }));
@@ -1168,7 +1207,7 @@ export class Bay3D {
     // the Peak accel. overlay follows the walker: a_p x phi(walker) x phi(x, z). With the walker at mid-bay and the
     // response built up it is exactly the static DG 11 picture (the solver's a_p); it never exceeds it.
     this.floorU.uAp.value = this.liveAccel;
-    this.opts.onWalk?.({ x: W.x, z: W.z, resp: W.resp, accel: this.liveAccel, tau, pausing: W.pause > 0 });
+    this.opts.onWalk?.({ x: W.x, z: W.z, resp: W.resp, accel: this.liveAccel, tau, pausing: W.pause > 0, holding: !!W.hold });
     return W.resp;
   }
 
@@ -1221,7 +1260,7 @@ export class Bay3D {
     const r = this.renderer, cam = this.camera, ctl = this.controls;
     const saved = {
       pos: cam.position.clone(), tgt: ctl.target.clone(), view: this.view, floor: this.floorMode, cut: this.cut,
-      layers: { ...this.layers }, motion: this.motion, ratio: r.getPixelRatio(), tw: this._tw,
+      layers: { ...this.layers }, motion: this.motion, ratio: r.getPixelRatio(), tw: this._tw, fit: this._fitAspect,
     };
     this._tw = null;
     if (this.motion !== 'still') this.setMotion('still');
@@ -1253,7 +1292,9 @@ export class Bay3D {
       this.view = saved.view;
       this.setSection(saved.cut || 0);
       this.opts.onSection?.(saved.cut || 0);
+      this._fitAspect = null;                  // the stills' framing is not the view's: no reframe on the way back
       this._resize();
+      this._fitAspect = saved.fit;
       cam.position.copy(saved.pos); ctl.target.copy(saved.tgt); ctl.update();
       this._tw = saved.tw;
       if (saved.motion !== 'still') this.setMotion(saved.motion);
