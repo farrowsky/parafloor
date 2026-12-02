@@ -76,8 +76,7 @@ self.onmessage = async (e) => {
   let design;
   try { ({ design } = await boot()); } catch (err) {
     // Python could not be downloaded even after retries: say so, rather than blaming the inputs
-    postMessage({ id: m.id, ok: false, status: 500, boot: true, detail: String(err?.message || err).trim().split('
-').slice(-1)[0] });
+    postMessage({ id: m.id, ok: false, status: 500, boot: true, detail: String(err?.message || err).trim().split('\n').slice(-1)[0] });
     return;
   }
   try {
