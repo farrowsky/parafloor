@@ -393,6 +393,9 @@ export class Bay3D {
   _clear() {
     this.root.traverse((o) => { if (o.geometry && !o.userData.keepGeo) o.geometry.dispose(); });
     this.root.clear();
+    // the walker, its landings and footprints were children of root: gone with it (rebuilt by _build if walking)
+    this.walker = null; this.walkerRig = null; this.landing = null;
+    if (this.walkState) this.walkState.prints = [];
     this.labels.forEach(l => l.el.remove());
     this.labels = [];
     this.pickables = [];
@@ -643,6 +646,7 @@ export class Bay3D {
 
     this._applyLayers();
     this.setSection(this.cut);
+    if (this.motion === 'walk') this._startWalk({ resume: true });   // a rebuild mid-walk keeps the walker going
   }
 
   _studs(m, xs, webFace, copeLen, colHalfX, colHalfZ, gLen) {
@@ -1019,8 +1023,9 @@ export class Bay3D {
   // a jointed walker (about 5.8 ft): pelvis, torso, head; legs with hip / knee / ankle; arms with shoulder / elbow.
   // Feet stay on the floor: the body drops with the stance leg's angle, and the whole figure rides the floor's
   // displacement (_placeWalker), so it moves with the vibrating slab instead of floating above it.
-  _startWalk() {
+  _startWalk({ resume = false } = {}) {
     if (!this.model || this.walker) return;
+    const prev = resume ? this.walkState : null;
     const M = (color, rough = 0.6) => new THREE.MeshStandardMaterial({ color, roughness: rough, metalness: 0.05 });
     const shirt = M(0xfcae2e, 0.55), pants = M(0x3c4a58), shoe = M(0x1d2a36, 0.5), skin = M(0xd9c2a7, 0.7);
     const part = (geo, mat, x, y, z, parent) => { const o = new THREE.Mesh(geo, mat); o.position.set(x, y, z); o.castShadow = true; parent.add(o); return o; };
@@ -1067,6 +1072,10 @@ export class Bay3D {
     }
     this.root.add(this.landing);
     this.walkState = { s: 0, gait: 0, step: 0, resp: 0, prints: [], x: -5, z: m.Lj / 2, feet: null, dir: 1, pause: 0 };
+    if (prev && Number.isFinite(prev.x)) {             // carry on from where the walker was (clamped to this bay)
+      const W = this.walkState;
+      Object.assign(W, { x: Math.max(-5, Math.min(m.Lg + 5, prev.x)), dir: prev.dir || 1, pause: prev.pause || 0, resp: prev.resp || 0, gait: prev.gait || 0, step: prev.step || 0 });
+    }
     if (this.floorMode === 'concrete') this.setFloorMode('accel');   // the walk is shown on the Peak accel. overlay
   }
   _stopWalk() {
