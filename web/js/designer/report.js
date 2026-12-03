@@ -261,7 +261,7 @@ ${img('hero', '3D view from the tool, floor coloured by the DG 11 peak accelerat
 <tr><td class="muted">Framing</td><td>${v.NumInfill} interior infill${v.NumInfill === 1 ? '' : 's'} at ${fmt(v.infill_spacing, 4)} ft; bay area ${fmt(v.bay_area, 0)} ft²</td></tr></table></div>
 
 <div class="sec pagebreak"><h2>2 · Inputs</h2>${inputsTable(res, v)}
-${F(V.framingPlan(v), 'Framing plan of an interior bay to scale, with the neighbouring bays ghosted. Shaded: the tributary width of a typical infill (blue) and of a girder (orange), which carries half of this bay and half of the next. Right: the area loads the solver applies.')}</div>
+${F(V.framingPlan(v), 'Framing plan of an interior bay to scale. The floor continues on all four sides, so the neighbouring bays are ghosted all round, framed the same way. Shaded: the tributary width of a typical infill (blue) and of a girder (orange), which carries half of this bay and half of the next. Right: the area loads the solver applies.')}</div>
 
 <div class="sec pagebreak"><h2>3 · The bay in the tool</h2><div class="grid2">
 ${img('plan', 'Plan view: members, deck and dimensions.')}

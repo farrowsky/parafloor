@@ -44,9 +44,9 @@ const pickStr = (v, name) => { const x = v[name]; return Array.isArray(x) ? x[0]
 // framing plan with tributary widths (to scale)
 export function framingPlan(v) {
   const Lg = v.Girder_Span, Lj = v.Infill_Span, N = v.NumInfill, s = v.infill_spacing;
-  // the bay is interior: the neighbouring bays are drawn ghosted, the next bay across the top girder far enough to
-  // show the half of it that girder carries, and short stubs on the other sides
-  const gU = 0.64 * Lj, gD = 0.12 * Lj, gS = 0.1 * Lg;
+  // the bay is interior: the floor continues on every side, so the neighbouring bays are ghosted to the same depth all
+  // round (a little over half a bay, which shows the half of the next bay each girder carries)
+  const gU = 0.6 * Lj, gD = 0.6 * Lj, gS = 0.6 * Lg;
   const W = 640, Hmax = 430, pad = { l: 92, r: 170, t: 40, b: 54 };
   const k = Math.min((W - pad.l - pad.r) / (Lg + 2 * gS), (Hmax - pad.t - pad.b) / (Lj + gU + gD));
   const H = Math.max(290, pad.t + (Lj + gU + gD) * k + pad.b);          // no empty band under a wide, shallow bay
@@ -56,11 +56,20 @@ export function framingPlan(v) {
   // ghosted neighbouring bays: a light field, their infills at the same spacing, the girder and column lines running on
   b += R(X(-gS), Y(-gU), (Lg + 2 * gS) * k, (Lj + gU + gD) * k, { fill: '#eef1f4' }) + R(X(0), Y(0), Lg * k, Lj * k, { fill: '#fff' });
   b += `<g opacity="${GH.op}">`;
+  // the bays above and below: this bay's infill lines continue across the girders
   for (let q = 1; q <= N; q++) b += L(X(q * s), Y(-gU), X(q * s), Y(0), { stroke: COL.infill, w: 2 }) + L(X(q * s), Y(Lj), X(q * s), Y(Lj + gD), { stroke: COL.infill, w: 2 });
+  // the bays to each side (and the corner bays): their infills at the same spacing, from the shared column lines
+  for (const sgn of [-1, 1]) for (let q = 1; q * s < gS - 1e-6; q++) {
+    const x = sgn < 0 ? -q * s : Lg + q * s;
+    b += L(X(x), Y(-gU), X(x), Y(Lj + gD), { stroke: COL.infill, w: 2 });
+  }
   for (const x of [0, Lg]) b += L(X(x), Y(-gU), X(x), Y(0), { stroke: COL.infill, w: 2, dash: '5 3' }) + L(X(x), Y(Lj), X(x), Y(Lj + gD), { stroke: COL.infill, w: 2, dash: '5 3' });
   for (const z of [0, Lj]) b += L(X(-gS), Y(z), X(0), Y(z), { stroke: COL.girder, w: 4 }) + L(X(Lg), Y(z), X(Lg + gS), Y(z), { stroke: COL.girder, w: 4 });
   b += '</g>';
-  b += T(X(0) + 6, (Y(-gU) + Y(-Lj / 2)) / 2 + 3.5, 'Next bay (ghosted)', { size: 10, fill: COL.muted });
+  const gl = (x, y, t, a = 'middle') => T(x, y, t, { size: 10, anchor: a, fill: COL.muted });
+  b += gl(X(Lg * 0.16), Y(-gU) + 13, 'Next bay') + gl(X(Lg * 0.16), Y(Lj + gD) - 6, 'Next bay');   // left of the L_j/2 labels
+  b += `<text x="${X(-gS / 2).toFixed(1)}" y="${Y(Lj / 2).toFixed(1)}" font-size="10" text-anchor="middle" fill="${COL.muted}" transform="rotate(-90 ${X(-gS / 2).toFixed(1)} ${Y(Lj / 2).toFixed(1)})">Next bay</text>`;
+  b += `<text x="${X(Lg + gS / 2).toFixed(1)}" y="${Y(Lj / 2).toFixed(1)}" font-size="10" text-anchor="middle" fill="${COL.muted}" transform="rotate(90 ${X(Lg + gS / 2).toFixed(1)} ${Y(Lj / 2).toFixed(1)})">Next bay</text>`;
   // tributary of a typical (first interior) infill, and of the top girder: half of this bay and half of the next
   const xi = s, tribI = n(v.Trib_II) ?? s;
   b += R(X(xi - tribI / 2), Y(0), tribI * k, Lj * k, { fill: COL.trib, op: 0.28 });
@@ -91,6 +100,8 @@ export function framingPlan(v) {
   b += T(lx + 26, ly - 9, '(half from each bay it carries)', { size: 9, fill: COL.muted });
   ly += 4;
   leg((x, y) => R(x, y - 6, 18, 12, { fill: '#eef1f4', stroke: COL.line }), 'Neighbouring bays');
+  b += T(lx + 26, ly - 9, '(the floor continues on all sides)', { size: 9, fill: COL.muted });
+  ly += 4;
   ly += 6;
   ly += 6;
   const ld = [['LL', v.LL, 'psf'], ['SDL', v.SDL, 'psf'], ['Slab + deck', v.Final_Slab_SW, 'psf'], ['Added topping', v.Additional_Topping_Load || 0, 'psf']].filter(r => r[1] || r[0] !== 'Added topping');
