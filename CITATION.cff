@@ -1,6 +1,6 @@
 cff-version: 1.2.0
-message: "If you use this tool, please cite the manuscript below."
-title: "ParaFloor: parametric footfall vibration and embodied carbon for steel floors. Interactive companion to 'Carbon-Efficient Design Strategies for Mitigating Footfall Vibration in Steel Framed Floor Systems'"
+message: "If you use this tool, please cite the paper below."
+title: "ParaFloor: parametric footfall vibration and embodied carbon for steel floors. Interactive companion to 'Carbon-efficient design strategies for mitigating footfall vibration in steel-framed floor systems'"
 type: software
 authors:
   - family-names: Farrow
@@ -14,9 +14,11 @@ authors:
     affiliation: "Department of Architectural Engineering, The Pennsylvania State University"
 license: MIT
 version: "1.0.0"
+repository-code: "https://github.com/farrowsky/parafloor"
+url: "https://farrowsky.github.io/parafloor/"
 preferred-citation:
   type: article
-  title: "Carbon-Efficient Design Strategies for Mitigating Footfall Vibration in Steel Framed Floor Systems"
+  title: "Carbon-efficient design strategies for mitigating footfall vibration in steel-framed floor systems"
   authors:
     - family-names: Farrow
       given-names: Skylar D.
@@ -25,6 +27,8 @@ preferred-citation:
     - family-names: Solnosky
       given-names: Ryan
   journal: "Engineering Structures"
-  year: 2026
-  status: in-press
-  notes: "In press; add the DOI, volume and pages on publication."
+  volume: 373
+  start: 124210
+  year: 2027
+  doi: "10.1016/j.engstruct.2026.124210"
+  url: "https://doi.org/10.1016/j.engstruct.2026.124210"

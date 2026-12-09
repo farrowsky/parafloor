@@ -8,6 +8,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/OrbitControls.js';
 import { GLSL as CMAP_GLSL } from '../lib/colormap.js';
+import { getUnits } from '../lib/units.js';
 
 const IN = 1 / 12;
 const PI = Math.PI;
@@ -622,11 +623,11 @@ export class Bay3D {
         ? ` · <span title="The solver allows one rib per foot of span; ${mm.ribs} ribs here clear the girder flange, so ${mm.studs - mm.drawn} cannot be drawn">${mm.studs - mm.drawn} not drawn</span>` : '';
       return ` <small>[${mm.studs} studs${per}${short}]</small>`;
     };
-    const camTxt = (mm) => mm.camber ? ` <small>c = ${mm.camber}"</small>` : '';
+    const camTxt = (mm) => mm.camber ? ` <small>c = ${inL(mm.camber)}</small>` : '';
     const was = (k) => (m.changed?.[k] ? ` <small class="chg">${m.changed.word || 'was'} ${m.changed[k]}</small>` : '');
     this._label(new THREE.Vector3(Lg * 0.62, top + 0.2, 0), `<span style="color:#FCAE2E">●</span> Girder ${m.girder.name}${was('girder')}${studTxt(m.girder, true)}${camTxt(m.girder)}`, 'girder');
     this._label(new THREE.Vector3(mid, top + 0.2, Lj * 0.5), `<span style="color:#85C1E9">●</span> Infill ${m.infill.name}${was('infill')}${studTxt(m.infill)}${camTxt(m.infill)}`, 'infill');
-    this._label(new THREE.Vector3(Lg * 0.18, top + 0.2, Lj * 0.85), `${m.deckLabel || hr + '" deck'} <small>· ${fmt2(hr + m.tc + (m.add || 0))}" slab total${m.changed?.add && m.add > 0 ? ` <span class="chg">(+${fmt2(m.add)}" added topping)</span>` : ''}</small>`, 'deck');
+    this._label(new THREE.Vector3(Lg * 0.18, top + 0.2, Lj * 0.85), `${m.deckLabel || hr + '" deck'} <small>· ${inL(hr + m.tc + (m.add || 0))} slab total${m.changed?.add && m.add > 0 ? ` <span class="chg">(+${inL(m.add)} added topping)</span>` : ''}</small>`, 'deck');
     // what changed: changed members glow in their own colour (infills blue, girders orange), and while anything
     // changed the unchanged members are dimmed
     const anyChange = !!(m.changed && (m.changed.infill || m.changed.girder || m.changed.add));
@@ -801,12 +802,12 @@ export class Bay3D {
     if (Number.isFinite(vib.Bj)) {
       // beam panel: width Bj across the infills (x), length Lj
       this.panels.add(rect(vib.Bj, Lj, 0x85c1e9, Lg / 2, Lj / 2));
-      this._label(new THREE.Vector3(Lg / 2 + vib.Bj / 2, top + 0.1, Lj * 0.08), `B<sub>j</sub> = ${fmt2(vib.Bj)} ft <small>beam panel width</small>`, 'panel', this.panels);
+      this._label(new THREE.Vector3(Lg / 2 + vib.Bj / 2, top + 0.1, Lj * 0.08), `B<sub>j</sub> = ${ftL(vib.Bj)} <small>beam panel width</small>`, 'panel', this.panels);
     }
     if (Number.isFinite(vib.Bg)) {
       // girder panel: width Bg across the girders (z), length Lg
       this.panels.add(rect(Lg, vib.Bg, 0xa3b376, Lg / 2, Lj / 2));
-      this._label(new THREE.Vector3(Lg * 0.92, top + 0.1, Lj / 2 + vib.Bg / 2), `B<sub>g</sub> = ${fmt2(vib.Bg)} ft <small>girder panel width</small>`, 'panel', this.panels);
+      this._label(new THREE.Vector3(Lg * 0.92, top + 0.1, Lj / 2 + vib.Bg / 2), `B<sub>g</sub> = ${ftL(vib.Bg)} <small>girder panel width</small>`, 'panel', this.panels);
     }
   }
 
@@ -844,11 +845,11 @@ export class Bay3D {
       this._label(new THREE.Vector3(x, y, (z0 + z1) / 2), html, 'dim', this.dims);
     };
     // infill spacing s: the last bay of infills, on the inner row along the +z girder
-    if (m.N >= 1) dimX(m.Lg - m.s, m.Lg, m.Lj + off1, m.Lj, `s = ${fmt2(m.s)} ft`);
+    if (m.N >= 1) dimX(m.Lg - m.s, m.Lg, m.Lj + off1, m.Lj, `s = ${ftL(m.s)}`);
     // girder span Lg: overall, outer row
-    dimX(0, m.Lg, m.Lj + (m.N >= 1 ? off2 : off1), m.Lj, `L<sub>g</sub> = ${m.Lg} ft`);
+    dimX(0, m.Lg, m.Lj + (m.N >= 1 ? off2 : off1), m.Lj, `L<sub>g</sub> = ${ftL(m.Lg)}`);
     // infill span Lj, along the +x side
-    dimZ(0, m.Lj, m.Lg + off1, m.Lg, `L<sub>j</sub> = ${m.Lj} ft`);
+    dimZ(0, m.Lj, m.Lg + off1, m.Lg, `L<sub>j</sub> = ${ftL(m.Lj)}`);
   }
 
   _label(pos, html, kind, parent) {
@@ -1363,3 +1364,7 @@ export class Bay3D {
 }
 
 function fmt2(v) { return Number.isFinite(v) ? (Math.round(v * 100) / 100).toString() : '—'; }
+// labels in the display units (the scene itself is in feet)
+const si = () => getUnits() === 'si';
+function ftL(v) { return si() ? `${(Math.round(v * 0.3048 * 100) / 100).toFixed(2)} m` : `${fmt2(v)} ft`; }
+function inL(v) { return si() ? `${Math.round(v * 25.4)} mm` : `${fmt2(v)}"`; }

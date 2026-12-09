@@ -258,7 +258,7 @@ export function pathStory(res, k) {
     });
     if (res.condition_class === 1) return 'The initial design already meets the limit, so it is the best design.';
     if (res.condition_class === 5) return `No path reaches the limit (${rows.join('; ')}).`;
-    return `The lowest-carbon path that meets the limit. Compared: ${rows.join('; ')}.`;
+    return `The most carbon-efficient mitigation that meets the limit. Compared: ${rows.join('; ')}.`;
   }
   return '';
 }

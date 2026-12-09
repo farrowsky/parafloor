@@ -1,7 +1,7 @@
 // App shell: routing, theme, units, disclaimer, About page.
 import { $, $$, esc, toast, store } from './lib/dom.js';
 import { api, IN_BROWSER } from './lib/api.js';
-import { APP_NAME, APP_TAGLINE } from './lib/brand.js';
+import { APP_NAME, APP_TAGLINE, PAPER, paperCite, paperLink, paperSource } from './lib/brand.js';
 import { PYODIDE_VERSION } from './engine/version.js';
 import { setUnits, getUnits } from './lib/units.js';
 import { createDesigner } from './designer/designer.js';
@@ -122,8 +122,8 @@ async function renderAbout() {
   const prov = (s) => meta?.systems?.[s]?.provenance;
   el.innerHTML = `<div class="about">
     <h1>About &amp; method</h1>
-    <p class="lead"><b>${APP_NAME}</b> (${APP_TAGLINE.toLowerCase()}) is the interactive companion to <i>Carbon-Efficient Design Strategies for Mitigating Footfall
-      Vibration in Steel Framed Floor Systems</i> (S. D. Farrow, N. Brown and R. Solnosky). It runs the paper's own solver, the code
+    <p class="lead"><b>${APP_NAME}</b> (${APP_TAGLINE.toLowerCase()}) is the interactive companion to <a href="${paperLink()}" target="_blank" rel="noopener"><i>${PAPER.title}</i></a>
+      (${PAPER.authors.replace(/, (?=[^,]*$)/, ' and ')}; ${paperSource()}). It runs the paper's own solver, the code
       published in the <b>MS-Vibration-Code</b> repository, so a reader can see exactly how each design in the study was produced, check
       every intermediate value, and explore the 40,344 published designs.</p>
 
@@ -179,8 +179,9 @@ async function renderAbout() {
       <li><b>Mode shape</b> φ(x, z) = (Δ<sub>g</sub> sin(πx/L<sub>g</sub>) + Δ<sub>j</sub> sin(πz/L<sub>j</sub>)) / (Δ<sub>j</sub> + Δ<sub>g</sub>),
         built from the solver's DG 11 beam and girder deflections; it equals 1 at mid-bay, where DG 11 evaluates the response.
         <b>Peak accel.</b> maps a<sub>p</sub>/g × φ with the tolerance contour — an illustration of where the floor moves most, since DG 11
-        reports one value at mid-bay. <b>Walk test</b> and <b>stomp</b> ripples are visual effects; the numbers they show are DG 11's
-        a<sub>p</sub> scaled by φ.</li>
+        reports one value at mid-bay. <b>Walk test</b> and <b>stomp</b> ripples are visual effects. A stomp shows DG 11's
+        a<sub>p</sub> scaled by φ at the point; the walk test builds up and decays with the solver's damping and frequency and
+        is scaled so its peak, just after the walker passes mid-bay, is the solver's a<sub>p</sub>.</li>
       <li><b>B<sub>j</sub> / B<sub>g</sub></b> show the DG 11 effective panel widths the solver used for the panel weights W<sub>j</sub> and
         W<sub>g</sub>, against the neighbouring bays.</li>
     </ul>
@@ -198,8 +199,7 @@ async function renderAbout() {
     </ul>
 
     <h2>Cite</h2>
-    <p>S. D. Farrow, N. Brown, R. Solnosky. <i>Carbon-Efficient Design Strategies for Mitigating Footfall Vibration in Steel Framed
-      Floor Systems.</i> Engineering Structures, in press (2026). Code and data:
+    <p>${paperCite()} Code and data:
       <a href="https://github.com/farrowsky/MS-Vibration-Code" target="_blank" rel="noopener">MS-Vibration-Code</a>. This tool:
       <a href="https://github.com/farrowsky/parafloor" target="_blank" rel="noopener">${APP_NAME}</a>. Both MIT License.</p>
     <p class="small muted">Department of Architectural Engineering, The Pennsylvania State University.</p>

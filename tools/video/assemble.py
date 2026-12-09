@@ -21,8 +21,8 @@ CARD = 5.0          # s, title card (the cross-fade into the app takes its last 
 XF = 0.6            # s, cross-fades
 FPS = 30
 
-PAPER = ('Carbon-Efficient Design Strategies for Mitigating Footfall Vibration in Steel Framed Floor Systems',
-         'S. D. Farrow, N. Brown, R. Solnosky · Engineering Structures (in press)')
+PAPER = ('Carbon-efficient design strategies for mitigating footfall vibration in steel-framed floor systems',
+         'S. D. Farrow, N. Brown, R. Solnosky · Engineering Structures 373 (2027) 124210')
 
 # captions show numbers and symbols the way a reader expects; the narration spells them for the voice
 CAPTION = [

@@ -1,7 +1,8 @@
 # ParaFloor
 
-Interactive companion to **_Carbon-Efficient Design Strategies for Mitigating Footfall Vibration in Steel Framed Floor Systems_**
-(S. D. Farrow, N. Brown and R. Solnosky; *Engineering Structures*, in press).
+Interactive companion to **[_Carbon-efficient design strategies for mitigating footfall vibration in steel-framed floor systems_](https://doi.org/10.1016/j.engstruct.2026.124210)**
+(S. D. Farrow, N. Brown and R. Solnosky; *Engineering Structures* 373 (2027) 124210,
+[doi:10.1016/j.engstruct.2026.124210](https://doi.org/10.1016/j.engstruct.2026.124210)).
 
 It runs **the paper's own solver**, the code published in
 [MS-Vibration-Code](https://github.com/farrowsky/MS-Vibration-Code), and shows everything it computes:

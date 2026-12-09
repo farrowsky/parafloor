@@ -680,7 +680,8 @@ body.col-dragging, body.col-dragging * { cursor: col-resize !important; user-sel
   .d-right, .x-right { position: static; width: auto; transform: none; box-shadow: none; overflow: visible; }
   .side-toggle { display: none !important; }
   .viewport { min-height: 62vh; }
-  .x-stage { min-height: 70vh; }
+  .x-stage { min-height: min(70vh, calc(100vw + 30px)); }
+  .explore > .x-center { order: -1; }          /* the map first, its filters below it */
   .run-row { position: static; }
   .tabs a .tab-num { display: none; }
   .vp-hud { display: none; }

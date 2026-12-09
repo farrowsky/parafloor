@@ -2,6 +2,7 @@
 // scatter, and the paper's figures. Everything here reads the packed copy of the
 // release's data/imperial CSVs; nothing is recomputed except averages for display.
 import * as THREE from 'three';
+import { PAPER, paperLink, paperSource } from '../lib/brand.js';
 import { OrbitControls } from 'three/addons/OrbitControls.js';
 import { $, $$, h, esc, store, debounce } from '../lib/dom.js';
 import { loadDataset } from '../lib/data.js';
@@ -14,7 +15,7 @@ const METRICS = {
   ipa: { label: 'Initial peak acceleration', unit: '%g', desc: 'DG 11 peak acceleration of the initial (strength- and deflection-sized) design.', pa: true },
   over: { label: 'Initial PA over the limit', unit: '%g', desc: 'max(a_p − 0.5 %g, 0) — the paper\'s Figure 7 (left).', pa: true },
   iec: { label: 'Initial embodied carbon', unit: 'ec', desc: 'Scaled EC of the initial design — Figure 7 (right) / 12 (left).' },
-  bec: { label: 'Mitigated embodied carbon', unit: 'ec', desc: 'Scaled EC of the controlling (lowest-carbon passing) design — Figure 12 (right).' },
+  bec: { label: 'Mitigated embodied carbon', unit: 'ec', desc: 'Scaled EC of the controlling (most carbon-efficient passing) design — Figure 12 (right).' },
   dec: { label: 'Carbon cost of mitigation', unit: '%', desc: 'Increase from initial to controlling design.' },
   fn: { label: 'Fundamental frequency', unit: 'Hz', desc: 'Combined floor frequency f_n of the initial design.' },
   method: { label: 'Most efficient mitigation', unit: '', desc: 'Most frequent controlling method at each bay size — Figure 11.', cat: true },
@@ -73,7 +74,7 @@ export function createExplorer(root, ctx) {
   function renderInputs() {
     const isFig = F.view === 'figs';
     $('#xIn', root).innerHTML = isFig ? `<div class="panel-title">The paper's figures</div>
-      <p class="small muted">Figures 1–15 of the manuscript. Click one to zoom and read what it shows; results figures open the matching interactive view.</p>
+      <p class="small muted">Figures 1–15 of the paper. Click one to zoom and read what it shows; results figures open the matching interactive view.</p>
       <div class="metric-list">${(figs?.figures || []).map(f => `<button data-fig="${f.num}"><b>Figure ${f.num}</b>${esc(f.caption.slice(0, 70))}${f.caption.length > 70 ? '…' : ''}</button>`).join('')}</div>` : `
       <div class="panel-title">Designs</div>
       <div class="field">${seg('fSys', [['composite', 'Composite'], ['noncomposite', 'Non-composite']], F.system)}</div>
@@ -198,7 +199,7 @@ export function createExplorer(root, ctx) {
     cv.width = W * dpr; cv.height = H * dpr; cv.style.width = W + 'px'; cv.style.height = H + 'px';
     const g = cv.getContext('2d');
     g.scale(dpr, dpr);
-    const pad = { l: 58, r: 20, t: 18, b: 60 };
+    const pad = { l: 58, r: 48, t: 18, b: 60 };            // right: room for the bay-area guide labels
     const size = Math.min((W - pad.l - pad.r), (H - pad.t - pad.b));
     const cs = size / 41;
     const ox = pad.l + (W - pad.l - pad.r - size) / 2, oy = pad.t;
@@ -485,7 +486,7 @@ export function createExplorer(root, ctx) {
   }
 
   // ---------------------------------------------------------------- figures
-  const FIG_CREDIT = 'From Farrow, Brown and Solnosky, <i>Carbon-Efficient Design Strategies for Mitigating Footfall Vibration in Steel Framed Floor Systems</i>, Engineering Structures (2026, in press).';
+  const FIG_CREDIT = `From ${PAPER.short}, <i>${PAPER.title}</i>, ${paperSource()}, <a href="${paperLink()}" target="_blank" rel="noopener">doi:${PAPER.doi}</a>.`;
   async function loadFigs() { if (!figs) figs = await fetch('data/figures.json').then(r => r.json()); return figs; }
   async function renderGallery() {
     await loadFigs();

@@ -18,8 +18,8 @@ const STATE_COLOR = { initial: '#8b98a5', infill: '#85C1E9', girder: '#FCAE2E', 
 
 // first-visit examples, one per outcome in the published data (composite / NWC / 3" deck / 50 % / residence)
 const EXAMPLES = [
-  { label: '30 × 30 ft composite', note: 'too lively as built; heavier steel is the lowest-carbon fix', p: { system: 'composite', g: 30, i: 30 } },
-  { label: '30 × 45 ft composite', note: 'long infills; extra concrete topping is the fix', p: { system: 'composite', g: 30, i: 45 } },
+  { label: '30 × 30 ft composite', note: 'too lively as built; upsizing steel is the most carbon-efficient mitigation', p: { system: 'composite', g: 30, i: 30 } },
+  { label: '30 × 45 ft composite', note: 'long infills; adding concrete topping is the most carbon-efficient mitigation', p: { system: 'composite', g: 30, i: 45 } },
   { label: '40 × 40 ft non-composite', note: 'heavy enough to pass as built', p: { system: 'noncomposite', g: 40, i: 40 } },
 ];
 const REPO = 'https://github.com/farrowsky/parafloor';
@@ -67,7 +67,7 @@ const GLOSSARY = [
     ['β', 'Damping, a fraction of critical: from the occupancy table, or yours under What-if.'],
   ]],
   ['Design states (under the 3D view)', [
-    ['Initial → Best', 'Initial is sized for strength and deflection only. Each mitigation path starts from it and is tried on its own; Best is the lowest-carbon one that meets the limit. ⇄ or B swaps Initial and Best; ← and → step through the states.'],
+    ['Initial → Best', 'Initial is sized for strength and deflection only. Each mitigation path starts from it and is tried on its own; Best is the most carbon-efficient one that meets the limit. ⇄ or B swaps Initial and Best; ← and → step through the states.'],
     ['Steps', 'Scrub any mitigation from the initial design to its result with the slider (or [ and ]). Upsize infills, Upsize girders and Add topping go one step at a time; Infills + girders is one jump; Best follows the path it came from. Each step shows its members and topping; the solver keeps studs, camber and vibration values only for the last one.'],
     ['Highlights', 'Members that differ from the reference design (Initial; in Custom design, your design) are highlighted and the unchanged ones dimmed; labels say what they replaced ("was", or "yours" in Custom design); added topping is tinted.'],
     ['Preview tag', 'Shown on the 3D view while you look at an intermediate step: members and topping only, with that step\'s a<sub>p</sub>, f<sub>n</sub> and carbon.'],
@@ -192,7 +192,7 @@ export function createDesigner(root, ctx) {
         <button type="button" class="intro-x" id="introX" aria-label="Hide this introduction" title="Hide">×</button>
         <div class="intro-h">Start here</div>
         <p>Pick a bay and a floor system. The paper's solver sizes the infill beams and girders for strength and deflection, then checks
-          walking vibration (AISC Design Guide 11, 0.5 %g). If the floor is too lively it tries each fix (heavier infills, girders, both,
+          walking vibration (AISC Design Guide 11, 0.5 %g). If the floor is too lively it tries each mitigation strategy (heavier infills, girders, both,
           or extra concrete topping) and keeps the one with the least embodied carbon. The result appears beside the 3D bay as soon as it runs.</p>
         <div class="intro-ex">${EXAMPLES.map((e, n) => `<button type="button" class="btn btn-sm" data-ex="${n}"><b>${esc(e.label)}</b><span>${esc(e.note)}</span></button>`).join('')}</div>
         <p class="tiny muted" style="margin:8px 0 0">All 40,344 published designs are in the Design Space tab. New here? <a href="#/tutorial">Watch the tutorial</a> · <a href="${REPO}" target="_blank" rel="noopener">Source code</a> · <a href="#/about">About the paper</a></p>
@@ -802,7 +802,7 @@ export function createDesigner(root, ctx) {
     return { ...base, infill: mem(base.infill, row['Infill Sizes']), girder: mem(base.girder, row['Girder Sizes']),
       add: row['Additional Topping'] || 0, vib: null, preview: true };
   }
-  function setBayModel(k) {
+  function setBayModel(k, { quiet = false } = {}) {
     const n = pathOf(k).length;
     const step = stepView && stepView.key === k && stepView.i < n ? stepView.i : null;
     const m = step ? previewModel(result, k, step) : modelFor(result, k);
@@ -816,7 +816,7 @@ export function createDesigner(root, ctx) {
       bay.setFloorMode(floorBeforePreview.floor); bay.setMotion(floorBeforePreview.motion);
       floorBeforePreview = null;
     }
-    bay.setModel(m, { animateIn: !step });
+    bay.setModel(m, { animateIn: !step && !quiet });
     shownBay = { g: result.request.girder_span, i: result.request.infill_span };
     const tag = $('#vpPrev', root);
     tag.hidden = !step;
@@ -877,7 +877,7 @@ export function createDesigner(root, ctx) {
       ${verdictPill(pass, structural, summ.fn)}</div>
       ${S.mode === 'optimize' ? (method === 1
         ? `<div class="small" style="margin-top:4px;color:var(--text2)">No mitigation needed: <b style="color:${METHOD_COLORS[method]}">the initial design passes as built</b></div>`
-        : `<div class="small" style="margin-top:4px;color:var(--text2)">Lowest-carbon fix chosen by the solver: <b style="color:${METHOD_COLORS[method]}">${esc(methodTxt)}</b></div>`) : ''}
+        : `<div class="small" style="margin-top:4px;color:var(--text2)">Most carbon-efficient mitigation: <b style="color:${METHOD_COLORS[method]}">${esc(methodTxt)}</b></div>`) : ''}
       ${S.mode === 'check' && key === 'check' ? (() => {
         const f = ciOf(res) ? C.failingChecks(ciOf(res), v) : { structural: [], filters: [] };
         return `<div class="small" style="margin-top:6px">Strength and deflection: ${structural ? '<span class="pill pass">all pass</span>' : `<span class="pill fail">${f.structural.length} fail</span> <span style="color:var(--text2)">${esc(f.structural.join(' · '))}</span>`}</div>` +
@@ -903,7 +903,7 @@ export function createDesigner(root, ctx) {
       const why = na ? (k !== 'best' && res.states.initial?.['Peak Acceleration'] <= limit ? 'not needed — passes as built' : 'no passing design on this path') : '';
       const e = ecFromSolver(ss.ec);
       const stillFails = !na && k !== 'initial' && k !== 'check' && ss.pa > limit;
-      const tipTxt = { initial: 'Sized for strength and deflection only, before any vibration mitigation', best: 'The lowest-carbon design that meets 0.5 %g', check: 'The infill and girder you picked, checked with the solver' }[k] || 'One mitigation path the solver tried';
+      const tipTxt = { initial: 'Sized for strength and deflection only, before any vibration mitigation', best: 'The most carbon-efficient design that meets 0.5 %g', check: 'The infill and girder you picked, checked with the solver' }[k] || 'One mitigation path the solver tried';
       html += `<button class="state${k === key ? ' on' : ''}${na ? ' na' : ''}" data-st="${k}" ${na ? 'disabled' : ''} title="${tipTxt}">
         <span class="s-name"><span class="dot" style="color:${STATE_COLOR[k]}"></span>${esc(STATE_SHORT[k])}${k === 'best' ? ' <span class="star">★</span>' : ''}${!na && ss.pa <= limit ? '' : ''}</span>
         <span class="s-val">${na ? '' : `<b style="color:${ss.pa <= limit ? 'var(--pass)' : 'var(--fail)'}">${fmtFixed(ss.pa, 3)} %g</b>${fmtFixed(e.v, 2)} <span class="muted">${e.u}</span>`}</span>
@@ -1101,7 +1101,7 @@ export function createDesigner(root, ctx) {
 
   // ------------------------------------------------------------------ span sweep from the published designs
   // For inputs on the published grid: initial a_p (or the best design's carbon) against one span, the other span and
-  // the slab held, straight from the 40,344 published designs, coloured by the lowest-carbon fix. No solver run.
+  // the slab held, straight from the 40,344 published designs, coloured by the most carbon-efficient mitigation. No solver run.
   let sweepBy = store.get('sweepBy', 'g'), sweepY = store.get('sweepY', 'pa');
   async function renderSweep() {
     const el = $('#sweepCard', root);
@@ -1136,7 +1136,7 @@ export function createDesigner(root, ctx) {
         <span class="sw-lab">Show</span><div class="seg seg-sm" id="swY"><button data-v="pa" class="${sweepY === 'pa' ? 'on' : ''}">initial a<sub>p</sub></button><button data-v="ec" class="${sweepY === 'ec' ? 'on' : ''}">best carbon</button></div></div>
       <div class="chart-box" id="swChart"></div>
       <div class="legend">${[1, 2, 3, 4, 6, 5].filter(k => methods.includes(METHOD_COLORS[k])).map(k => `<span><i style="background:${METHOD_COLORS[k]}"></i>${METHOD_LABELS[k]}</span>`).join('')}</div>
-      <div class="tiny muted" style="margin-top:4px">${sweepBy === 'g' ? `L<sub>j</sub> = ${len.ft(r.infill_span)}` : `L<sub>g</sub> = ${len.ft(r.girder_span)}`}, ${r.conc_type ? 'LWC' : 'NWC'}, ${r.deck_type}" deck${r.system === 'composite' ? `, ${r.percent_comp} %` : ''}, from the published dataset${result.variant ? '; values you set are not applied here' : ''}. Colour: the lowest-carbon fix. Click a point to open that span.</div></div></div>`;
+      <div class="tiny muted" style="margin-top:4px">${sweepBy === 'g' ? `L<sub>j</sub> = ${len.ft(r.infill_span)}` : `L<sub>g</sub> = ${len.ft(r.girder_span)}`}, ${r.conc_type ? 'LWC' : 'NWC'}, ${r.deck_type}" deck${r.system === 'composite' ? `, ${r.percent_comp} %` : ''}, from the published dataset${result.variant ? '; values you set are not applied here' : ''}. Colour: the most carbon-efficient mitigation. Click a point to open that span.</div></div></div>`;
     interactiveScatter($('#swChart', el), {
       series: [{ name: 'sweep', color: 'var(--muted)', line: true, size: 3.4, legend: false, points: pts }], legend: false, width: SMALL.width, height: 220,
       xLabel: `${sweepBy === 'g' ? 'Girder span Lg' : 'Infill span Lj'} (ft${getUnits() === 'si' ? ', the study grid' : ''})`, yLabel: sweepY === 'pa' ? 'Initial a_p (%g)' : `Best carbon (${ecUnit()})`,
@@ -1369,7 +1369,7 @@ export function createDesigner(root, ctx) {
       girder: 'From the initial design: heavier girders, one size at a time, until 0.5 %g is met',
       conc: 'From the initial design: extra concrete topping, step by step, until 0.5 %g is met',
       steel: 'From the initial design: the lowest-carbon infill × girder pair that meets 0.5 %g',
-      best: 'The lowest-carbon design that meets 0.5 %g, from all the paths',
+      best: 'The most carbon-efficient design that meets 0.5 %g, from all the mitigation strategies',
     };
     const chip = (k) => {
       const ok = viewable(k), ss = ok ? stateSummary(res, k) : null;
@@ -1482,18 +1482,20 @@ export function createDesigner(root, ctx) {
       bar = `<div class="hud-title">a<sub>p</sub> × φ (%g) · red at the limit, darker above</div><div class="colorbar" style="background:${grad}"><div class="limit-tick" style="left:${lim / vmax * 100}%"></div><div class="limit-tag" style="left:${lim / vmax * 100}%">${lim} %g</div></div><div class="colorbar-ticks"><span>0</span><span>${fmt(vmax / 2, 2)}</span><span>${fmt(vmax, 2)}</span></div>`;
     } else if (mode === 'defl') {
       const dt = (v.DEF_j || 0) + (v.DEF_g || 0);
-      bar = `<div class="hud-title">DG 11 deflection (in)</div><div class="colorbar"></div><div class="colorbar-ticks"><span>0</span><span>${fmt(dt / 2, 3)}</span><span>${fmt(dt, 3)}</span></div>`;
+      const mm = getUnits() === 'si', k = mm ? 25.4 : 1, d = mm ? 1 : 3;
+      bar = `<div class="hud-title">DG 11 deflection (${mm ? 'mm' : 'in'})</div><div class="colorbar"></div><div class="colorbar-ticks"><span>0</span><span>${fmt(dt * k / 2, d)}</span><span>${fmt(dt * k, d)}</span></div>`;
     } else bar = `<div class="hud-title">Floor</div><div class="small" style="color:#b4c0cc">Pick a colour mode to map the solver's vibration results onto the slab.</div>`;
     hud.innerHTML = `<div class="hud-card">${bar}</div>
       <div class="hud-card"><div class="hud-title">DG 11 walking check</div>
         <div class="hud-big" style="color:${ap <= lim ? '#A3B376' : '#E57373'}">${fmtFixed(ap, 3)} %g</div>
         <div class="hud-row"><span>limit</span><b>${lim} %g</b></div>
         <div class="hud-row"><span>f<sub>n</sub></span><b>${fmtFixed(v.fn, 2)} Hz</b></div>
-        <div class="hud-row"><span>Δ<sub>j</sub> / Δ<sub>g</sub></span><b>${fmtFixed(v.DEF_j, 3)} / ${fmtFixed(v.DEF_g, 3)} in</b></div>
-        <div class="hud-row"><span>W</span><b>${fmt(v.W, 0)} lb</b></div>
+        <div class="hud-row"><span>Δ<sub>j</sub> / Δ<sub>g</sub></span><b>${getUnits() === 'si' ? `${fmtFixed(v.DEF_j * 25.4, 1)} / ${fmtFixed(v.DEF_g * 25.4, 1)} mm` : `${fmtFixed(v.DEF_j, 3)} / ${fmtFixed(v.DEF_g, 3)} in`}</b></div>
+        <div class="hud-row"><span>W</span><b>${getUnits() === 'si' ? `${fmt(v.W * 0.0044482216, 0)} kN` : `${fmt(v.W, 0)} lb`}</b></div>
         <div id="hudLive"></div></div>`;
     renderHudLive();
   }
+  const xz = (x, z) => (getUnits() === 'si' ? `${fmt(x * FT_TO_M, 1)}, ${fmt(z * FT_TO_M, 1)} m` : `${fmt(x, 1)}, ${fmt(z, 1)} ft`);
   function renderHudLive() {
     const el = $('#hudLive', root);
     const k = sel();
@@ -1503,12 +1505,12 @@ export function createDesigner(root, ctx) {
     let html = '';
     const p = walk || hover || probe;
     if (bay.motion === 'walk' && walk) {
-      html = `<div class="hud-row" style="margin-top:8px"><span>walker at</span><b>${fmt(walk.x, 1)}, ${fmt(walk.z, 1)} ft</b></div>
+      html = `<div class="hud-row" style="margin-top:8px"><span>walker at</span><b>${xz(walk.x, walk.z)}</b></div>
         <div class="hud-row"><span>response a<sub>p</sub>·φ</span><b style="color:${walk.accel <= lim ? '#A3B376' : '#E57373'}">${fmtFixed(walk.accel, 3)} %g</b></div>
         <div class="hud-row"><span>τ = 1/(2πβf<sub>n</sub>)</span><b>${fmtFixed(walk.tau, 2)} s</b></div>
         ${walk.pausing ? '<div class="hud-row"><span>off the bay</span><b>decaying</b></div>' : ''}        <div class="tiny" style="color:#7d8b99;margin-top:4px">Illustration: DG 11's a<sub>p</sub> × the mode shape at the walker (reciprocity), building up and decaying as 1 − e<sup>−t/τ</sup> with the solver's β and f<sub>n</sub>, peaking at a<sub>p</sub> just after the walker passes mid-bay (the floor lags the walker).</div>`;
     } else if (p) {
-      html = `<div class="hud-row" style="margin-top:8px"><span>at x, z</span><b>${fmt(p.x, 1)}, ${fmt(p.z, 1)} ft</b></div>
+      html = `<div class="hud-row" style="margin-top:8px"><span>at x, z</span><b>${xz(p.x, p.z)}</b></div>
         <div class="hud-row"><span>φ</span><b>${fmtFixed(p.phi, 3)}</b></div>
         <div class="hud-row"><span>a<sub>p</sub>·φ</span><b style="color:${ap * p.phi <= lim ? '#A3B376' : '#E57373'}">${fmtFixed(ap * p.phi, 3)} %g</b></div>`;
     }
@@ -1639,7 +1641,7 @@ export function createDesigner(root, ctx) {
   // close the engine-details dialog on a backdrop click
   $('#anDlg', root).addEventListener('click', (e) => { if (e.target === e.currentTarget) e.currentTarget.close(); });
 
-  onUnits(() => { if (result) { renderResults(); } syncInputs(); });
+  onUnits(() => { if (result) { renderResults(); if (sel()) setBayModel(sel(), { quiet: true }); renderHud(); } syncInputs(); });
 
   // ------------------------------------------------------------------ public
   return {

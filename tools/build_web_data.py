@@ -11,7 +11,7 @@ Outputs
                                     values changed (floats stored as float32)
     web/assets/figures/             the paper's Figures 1-15, resized for the web (WebP), and the
                                     SVG versions of Figures 2-5
-    web/data/figures.json           figure captions (from the manuscript's caption list)
+    web/data/figures.json           figure captions (from the paper's caption list)
 
 The dataset rows are the published imperial files. Carbon stays in lb CO2e/ft2 here;
 the page converts to kg CO2e/m2 with the factors documented in the release's data/README.md.
@@ -240,7 +240,7 @@ def build_figures(folder):
         items.append(rec)
         print(f'Figure {num}: {w}x{h} -> {os.path.getsize(os.path.join(WEB_FIG, f"figure_{num}_full.webp")) // 1024} KB')
     with open(os.path.join(WEB_DATA, 'figures.json'), 'w') as fh:
-        json.dump({'source': 'Figures 1-15 of the manuscript', 'figures': items}, fh, indent=1)
+        json.dump({'source': 'Figures 1-15 of the paper', 'figures': items}, fh, indent=1)
 
 
 def main():
