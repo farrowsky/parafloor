@@ -263,13 +263,10 @@ def scenes_actions(r: Rec):
     btn = lambda txt, root='body': p.locator(root).locator('button', has_text=txt).filter(visible=True).first
     state = lambda st: p.locator(f'#sec-states .state[data-st="{st}"]')
 
-    def s1():                                    # what this is: the Start here card, up close
-        time.sleep(0.6)
-        r.zoom([p.locator('#intro')], smax=2.0, ms=1400, spot=True)
+    def s1():                                    # what this is: the whole app, unzoomed; the cursor points out the examples
+        time.sleep(1.2)
         for b in p.locator('#intro button').filter(has_text='ft').all()[:3]:
-            r.hover(b, dur=0.7, hold=1.4)
-        time.sleep(0.8)
-        r.unzoom(ms=1000)
+            r.hover(b, dur=0.9, hold=1.8)
 
     def s2():                                    # run a bay; the initial design, then each mitigation the solver tried
         r.click(btn('30 × 30 ft composite', '#intro'), dur=0.8)
@@ -499,7 +496,7 @@ def main():
         # Edge (installed with Windows) on the GPU: headless Chromium falls back to software WebGL, ~7 fps at 1080p
         browser = pw.chromium.launch(channel='msedge', args=['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist'])
         ctx = browser.new_context(viewport={'width': W, 'height': H}, record_video_dir=vdir,
-                                  record_video_size={'width': W, 'height': H}, color_scheme='light')
+                                  record_video_size={'width': W, 'height': H}, color_scheme='dark')
         ctx.add_init_script(CURSOR_JS)
         page = ctx.new_page()
         page.set_default_timeout(20000)

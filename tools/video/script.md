@@ -10,7 +10,7 @@ Each scene: **what's on screen** (the actions, in order), then the narration the
 
 ## 1. What this is (≈ 20 s)
 
-**Screen:** Bay Designer opens with the Start here panel. The cursor rests; no clicks.
+**Screen:** Bay Designer opens with the Start here panel, the whole app in view (no zoom). The cursor points at the three example bays; no clicks.
 
 > ParaFloor is the interactive companion to our paper on carbon-efficient strategies for mitigating footfall vibration in steel-framed floor systems. It runs the paper's own solver right in your browser, so every number you see comes from the same code that produced the published results.
 

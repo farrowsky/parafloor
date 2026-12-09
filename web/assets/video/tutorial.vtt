@@ -52,39 +52,39 @@ a W21×44 infill and a W24×55 girder.
 Its carbon per square foot
 is shown right next to it.
 
-00:01:02.136 --> 00:01:04.340
+00:01:02.137 --> 00:01:04.341
 The 3D view is the actual bay.
 
-00:01:04.946 --> 00:01:07.472
+00:01:04.947 --> 00:01:07.473
 The mode-shape overlay
 shows how the floor bends.
 
-00:01:08.106 --> 00:01:12.930
+00:01:08.107 --> 00:01:12.931
 The peak-acceleration overlay spreads the solver's
 result across it, turning red at the limit.
 
-00:01:13.522 --> 00:01:16.229
+00:01:13.523 --> 00:01:16.230
 Vibrate animates it,
 exaggerated so you can see it.
 
-00:01:16.898 --> 00:01:18.889
+00:01:16.899 --> 00:01:18.890
 Walk test sends a walker across the floor.
 
-00:01:19.603 --> 00:01:23.444
+00:01:19.604 --> 00:01:23.445
 The response builds as they near the middle
 and peaks just after they pass it,
 
-00:01:23.444 --> 00:01:25.365
+00:01:23.445 --> 00:01:25.365
 at the design value the solver reports.
 
-00:01:25.922 --> 00:01:27.716
+00:01:25.923 --> 00:01:27.717
 You can also click anywhere to stomp.
 
-00:01:28.285 --> 00:01:30.540
+00:01:28.287 --> 00:01:30.541
 Turn on Neighbours
 to see the surrounding bays:
 
-00:01:31.106 --> 00:01:35.009
+00:01:31.107 --> 00:01:35.010
 this is an interior bay, and its girders
 carry half of the next bay as well.
 
@@ -116,102 +116,102 @@ runs out of shapes before it passes,
 and topping works but costs more carbon.
 Upsizing both wins.
 
-00:02:03.663 --> 00:02:06.277
+00:02:03.564 --> 00:02:06.178
 The trade-off chart puts
 all of those on one plot:
 
-00:02:06.839 --> 00:02:09.684
+00:02:06.740 --> 00:02:09.585
 peak acceleration across, embodied carbon up.
 
-00:02:10.589 --> 00:02:12.042
+00:02:10.490 --> 00:02:11.943
 The dashed line is the limit.
 
-00:02:12.574 --> 00:02:16.118
+00:02:12.475 --> 00:02:16.019
 Click any point to load
 that design into the 3D view.
 
-00:02:18.749 --> 00:02:20.549
+00:02:18.634 --> 00:02:20.434
 Nothing here is a black box.
 
-00:02:21.188 --> 00:02:25.742
+00:02:21.073 --> 00:02:25.627
 The Calcs tab shows every line the solver ran,
 written out like a hand calculation:
 
-00:02:26.377 --> 00:02:28.996
+00:02:26.262 --> 00:02:28.881
 the symbols, the numbers
 that went in, and the result.
 
-00:02:29.643 --> 00:02:33.422
+00:02:29.528 --> 00:02:33.307
 A check mark means the tool re-ran
 that exact line and got the same value.
 
-00:02:33.996 --> 00:02:37.693
+00:02:33.881 --> 00:02:37.578
 The validation box confirms that the outputs
 match the published dataset.
 
-00:02:42.193 --> 00:02:45.185
+00:02:42.078 --> 00:02:45.070
 Calc report puts it all in
 one printable document:
 
-00:02:45.776 --> 00:02:49.449
+00:02:45.661 --> 00:02:49.334
 the framing plan, shear and moment diagrams,
 the composite sections,
 
-00:02:49.449 --> 00:02:54.040
+00:02:49.334 --> 00:02:53.925
 the utilisation of every check, and
 the vibration check on its Design Guide 11 curve,
 
-00:02:54.040 --> 00:02:55.931
+00:02:53.925 --> 00:02:55.816
 with every calculation behind them.
 
-00:02:56.652 --> 00:02:58.978
+00:02:56.537 --> 00:02:58.863
 It's stamped not for design on every page.
 
-00:02:59.535 --> 00:03:01.123
+00:02:59.420 --> 00:03:01.008
 To keep a copy, click Print,
 
-00:03:01.123 --> 00:03:04.866
+00:03:01.008 --> 00:03:04.751
 then choose Save as PDF as the printer,
 or open it in its own tab.
 
-00:03:05.688 --> 00:03:08.854
+00:03:05.557 --> 00:03:08.723
 Switch to Custom design
 to choose the members yourself:
 
-00:03:09.397 --> 00:03:12.094
+00:03:09.266 --> 00:03:11.963
 the spans, the slab, the camber and the studs.
 
-00:03:12.804 --> 00:03:16.843
+00:03:12.673 --> 00:03:16.712
 Here a W18×35 infill passes
 every strength and deflection check,
 
-00:03:16.843 --> 00:03:20.125
+00:03:16.712 --> 00:03:19.994
 but the floor is too lively
 for the vibration limit.
 
-00:03:25.555 --> 00:03:28.480
+00:03:25.240 --> 00:03:28.165
 What-if lets you change
 assumptions the paper held fixed,
 
-00:03:28.480 --> 00:03:30.276
+00:03:28.165 --> 00:03:29.961
 like damping or the carbon factors.
 
-00:03:31.035 --> 00:03:34.192
+00:03:30.720 --> 00:03:33.877
 Those results are labelled,
 because they're no longer the paper's.
 
-00:03:37.788 --> 00:03:43.212
+00:03:37.238 --> 00:03:42.662
 The Design Space tab maps every published design,
 over 40,000 bays across both systems,
 
-00:03:43.212 --> 00:03:48.261
+00:03:42.662 --> 00:03:47.711
 so you can see how span, slab and system choices
 play out across the whole study.
 
-00:03:49.394 --> 00:03:52.455
+00:03:48.727 --> 00:03:51.788
 ParaFloor is a research showcase,
 not a design tool.
 
-00:03:53.241 --> 00:03:57.194
+00:03:52.574 --> 00:03:56.527
 Explore the study, check the calculations,
 and read the paper for the full method.
