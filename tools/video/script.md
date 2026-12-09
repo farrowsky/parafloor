@@ -12,13 +12,13 @@ Each scene: **what's on screen** (the actions, in order), then the narration the
 
 **Screen:** Bay Designer opens with the Start here panel. The cursor rests; no clicks.
 
-> ParaFloor is the interactive companion to our paper on carbon-efficient ways to fix footfall vibration in steel-framed floors. It runs the paper's own solver right in your browser, so every number you see comes from the same code that produced the published results.
+> ParaFloor is the interactive companion to our paper on carbon-efficient strategies for mitigating footfall vibration in steel-framed floor systems. It runs the paper's own solver right in your browser, so every number you see comes from the same code that produced the published results.
 
 ## 2. Run a bay (≈ 25 s)
 
 **Screen:** click **30 × 30 ft composite** in Start here. The status shows "Run the paper's solver", then "Done". The Best design card and the 3D bay fill in.
 
-> Start by picking a bay. This is a thirty by thirty foot composite bay. The solver sizes the infill beams and girders for strength and deflection, then checks walking vibration against Design Guide 11's limit of zero point five percent g. As built, this floor is too lively, so the solver tries each fix and keeps the one with the least embodied carbon.
+> Start by picking a bay. This is a thirty by thirty foot composite bay. The solver sizes the infill beams and girders for strength and deflection, then checks walking vibration against Design Guide 11's limit of zero point five percent g. As built, this floor is too lively, so the solver tries each mitigation strategy and keeps the one with the least embodied carbon.
 
 ## 3. Read the result (≈ 20 s)
 
@@ -32,7 +32,7 @@ Each scene: **what's on screen** (the actions, in order), then the narration the
 
 > The 3D view is the actual bay. The mode-shape overlay shows how the floor bends. The peak-acceleration overlay spreads the solver's result across it, turning red at the limit. Vibrate animates it, exaggerated so you can see it. Walk test sends a walker across the floor. The response builds as they near the middle and peaks just after they pass it, at the design value the solver reports. You can also click anywhere to stomp. Turn on Neighbours to see the surrounding bays: this is an interior bay, and its girders carry half of the next bay as well.
 
-## 5. Step through the fixes (≈ 30 s)
+## 5. Step through the mitigation strategies (≈ 30 s)
 
 **Screen:** in the design-state strip under the 3D view, click **Initial**, then **Upsize infills** and drag its step slider from the initial design to the last step; then **Upsize girders**, **Add topping**, **Infills + girders**, and back to **Best**. The 3D members change size each time.
 

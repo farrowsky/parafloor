@@ -271,7 +271,7 @@ def scenes_actions(r: Rec):
         time.sleep(0.8)
         r.unzoom(ms=1000)
 
-    def s2():                                    # run a bay; the initial design, then each fix the solver tried
+    def s2():                                    # run a bay; the initial design, then each mitigation the solver tried
         r.click(btn('30 × 30 ft composite', '#intro'), dur=0.8)
         r.wait_done()
         r.reveal_top(p.locator('#sec-states'))
@@ -313,7 +313,7 @@ def scenes_actions(r: Rec):
         r.click(btn('Neighbours', '#vpTools'))
         time.sleep(2.0)
 
-    def s5():                                    # step through the fixes: the strip, up close, with the bay above it
+    def s5():                                    # step through the mitigation strategies: the strip, up close, with the bay above it
         r.click(btn('Still', '#vpTools'), dur=0.5)
         r.click(btn('None', '#vpTools'), dur=0.5)
         r.click(btn('Neighbours', '#vpTools'), dur=0.4)       # off again: the strip is the subject now

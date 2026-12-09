@@ -7,56 +7,56 @@
  {
   "n": 2,
   "title": "Run a bay",
-  "start": 19.4
+  "start": 20.6
  },
  {
   "n": 3,
   "title": "Read the result",
-  "start": 41.1
+  "start": 43.5
  },
  {
   "n": 4,
   "title": "See the floor move",
-  "start": 59.5
+  "start": 61.8
  },
  {
   "n": 5,
   "title": "Step through the mitigation strategies",
-  "start": 93.1
+  "start": 95.5
  },
  {
   "n": 6,
   "title": "The trade-off",
-  "start": 119.8
+  "start": 122.1
  },
  {
   "n": 7,
   "title": "Check the calculations",
-  "start": 135.8
+  "start": 138.4
  },
  {
   "n": 8,
   "title": "The calculation report",
-  "start": 155.5
+  "start": 158.2
  },
  {
   "n": 9,
   "title": "Try your own design",
-  "start": 182.7
+  "start": 185.4
  },
  {
   "n": 10,
   "title": "What-if",
-  "start": 199.8
+  "start": 203.6
  },
  {
   "n": 11,
   "title": "The whole study",
-  "start": 211.0
+  "start": 216.2
  },
  {
   "n": 12,
   "title": "Close",
-  "start": 223.5
+  "start": 228.8
  }
 ]
